@@ -90,6 +90,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
 ### 5.1 UI（`KEI OS`，`/kei` / `Shift+F8`）
 
 - 客户端 Screen 覆盖层，名称 `KEI OS`；`/kei` 注册为客户端命令，`Shift+F8` 注册为 Forge `KeyMapping` 默认绑定（`KeyConflictContext.IN_GAME` + `KeyModifier.SHIFT` + F8）；两种方式都直接打开界面，不发送到服务端。
+- 界面 i18n：所有 UI 文案、状态与按键名称通过 `assets/mykei/lang/en_us.json` / `zh_cn.json` 跟随 Minecraft 客户端语言切换（品牌名 `KEI OS` 及模型名除外）。
 - 组成：
   - 聊天记录区（实时显示用户/助手/工具调用摘要，可折叠）
   - 输入框（支持多行、Enter 发送、Shift+Enter 换行）

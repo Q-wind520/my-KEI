@@ -26,6 +26,7 @@
 **验收**：在 Monifactory 里用 `/kei` 问“我现在在哪/背包里有什么/现在多少级”，agent 能调用工具给出真实答案；停止按钮可用。
 
 > 已完成验证（2026-12-20）：KEI OS 聊天 UI（会话新建/切换/删除、输入、工具调用摘要、Stop、权限确认卡片）已实现；OpenAI 兼容客户端 + tool-calling 循环 + Tool Registry（权限/确认/审计/截断）+ 会话持久化完成；73 个单测通过；纯净 Forge `my-KEI-Test` 中使用 mock LLM 与真实 DeepSeek 均验证“提问 → 调用真实工具 → 基于真实数据回答”。DeepSeek 要求工具名匹配 `^[a-zA-Z0-9_-]+$`，OpenAI 客户端已做点号到下划线的双向映射。
+> 后续补强（2026-12-20）：全部 KEI OS UI/状态/按键文案接入 `en_us`/`zh_cn` i18n（随客户端语言切换，已在 `zh_cn` 客户端验证）；会话存储与模型上下文改为 append-only JSONL（只追加、不改写前缀；模型上下文按顺序重放全部 user/assistant 历史，不再截断，移除 `maxHistoryMessages` 配置）；75 个单测通过，纯净实例实测第二回合追加后旧前缀字节完全一致（6→9 行）。
 > 尚未实现（留待后续）：流式输出、UI 设置页、会话重命名、`screen.screenshot`、`/kei stop` 指令、`play`/`operator` 动作与权限接线。
 
 ## M2 — 知识索引与只读工具（已完成核心，2026-12-20）
