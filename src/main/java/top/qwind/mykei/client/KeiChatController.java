@@ -1,0 +1,353 @@
+package top.qwind.mykei.client;
+
+import com.google.gson.JsonObject;
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import top.qwind.mykei.agent.AgentListener;
+import top.qwind.mykei.agent.AgentMessage;
+import top.qwind.mykei.agent.AgentRuntime;
+import top.qwind.mykei.agent.AgentTurnResult;
+import top.qwind.mykei.agent.ChatModel;
+import top.qwind.mykei.agent.KeiPrompt;
+import top.qwind.mykei.agent.ToolCall;
+import top.qwind.mykei.session.ChatSession;
+import top.qwind.mykei.session.SessionMessage;
+import top.qwind.mykei.session.SessionStore;
+import top.qwind.mykei.tool.ConfirmationHandler;
+import top.qwind.mykei.tool.ConfirmationResult;
+import top.qwind.mykei.tool.PermissionLevel;
+import top.qwind.mykei.tool.ToolRegistry;
+import top.qwind.mykei.tool.ToolResult;
+
+public final class KeiChatController implements ConfirmationHandler {
+    public record ConfirmationPrompt(String toolName, String summary) {
+    }
+
+    private static final class PendingRequest {
+        final String toolName;
+        final String summary;
+        final CompletableFuture<ConfirmationResult> future;
+
+        PendingRequest(String toolName, String summary, CompletableFuture<ConfirmationResult> future) {
+            this.toolName = toolName;
+            this.summary = summary;
+            this.future = future;
+        }
+    }
+
+    private final SessionStore store;
+    private final ToolRegistry registry;
+    private final Executor executor;
+    private final AgentRuntime runtime;
+    private final int maxHistoryMessages;
+    private final String apiKey;
+
+    private final List<ChatSession> sessions = new ArrayList<>();
+    private ChatSession current;
+    private final List<String> toolEvents = new ArrayList<>();
+    private volatile boolean running;
+    private volatile boolean stopping;
+    private volatile String activity;
+    private volatile String lastError;
+    private volatile AtomicBoolean currentCancel;
+    private PendingRequest pending;
+
+    public KeiChatController(ChatModel model, SessionStore store, ToolRegistry registry, Executor executor,
+                             int maxToolRounds, int maxHistoryMessages, String apiKey) {
+        this.store = store;
+        this.registry = registry;
+        this.executor = executor;
+        this.maxHistoryMessages = Math.max(0, maxHistoryMessages);
+        this.apiKey = apiKey == null ? "" : apiKey.trim();
+        this.runtime = new AgentRuntime(model, registry, maxToolRounds, KeiPrompt.systemPrompt());
+        this.sessions.addAll(store.list());
+        if (this.sessions.isEmpty()) {
+            try {
+                ChatSession created = store.create();
+                this.sessions.add(created);
+            } catch (IOException e) {
+                this.lastError = "无法创建会话存储: " + safeMessage(e);
+            }
+        }
+        if (!this.sessions.isEmpty()) {
+            this.current = this.sessions.get(0);
+        }
+    }
+
+    public synchronized List<ChatSession> sessions() {
+        return List.copyOf(sessions);
+    }
+
+    public synchronized ChatSession currentSession() {
+        return current;
+    }
+
+    public synchronized List<SessionMessage> messages() {
+        return current == null ? List.of() : current.messages();
+    }
+
+    public synchronized List<String> toolEvents() {
+        return List.copyOf(toolEvents);
+    }
+
+    public boolean isRunning() {
+        return running;
+    }
+
+    public String status() {
+        if (!running) {
+            return "idle";
+        }
+        if (stopping) {
+            return "stopping";
+        }
+        if (pending != null) {
+            return "waiting for confirmation";
+        }
+        String currentActivity = activity;
+        return currentActivity == null || currentActivity.isBlank() ? "thinking" : currentActivity;
+    }
+
+    public synchronized String lastError() {
+        return lastError;
+    }
+
+    public synchronized ConfirmationPrompt pendingConfirmation() {
+        return pending == null ? null : new ConfirmationPrompt(pending.toolName, pending.summary);
+    }
+
+    public void resolveConfirmation(ConfirmationResult decision) {
+        CompletableFuture<ConfirmationResult> future;
+        synchronized (this) {
+            if (pending == null) {
+                return;
+            }
+            future = pending.future;
+            pending = null;
+            activity = null;
+        }
+        future.complete(decision == null ? ConfirmationResult.DENY : decision);
+    }
+
+    @Override
+    public CompletableFuture<ConfirmationResult> confirm(String toolName, JsonObject args, String summary) {
+        CompletableFuture<ConfirmationResult> future = new CompletableFuture<>();
+        synchronized (this) {
+            if (!running) {
+                future.complete(ConfirmationResult.DENY);
+                return future;
+            }
+            pending = new PendingRequest(toolName, summary == null ? "" : summary, future);
+            activity = "waiting for confirmation: " + toolName;
+        }
+        return future;
+    }
+
+    public synchronized ChatSession newSession() {
+        if (running) {
+            return null;
+        }
+        try {
+            ChatSession created = store.create();
+            sessions.add(0, created);
+            current = created;
+            registry.clearSessionApprovals();
+            toolEvents.clear();
+            lastError = null;
+            return created;
+        } catch (IOException e) {
+            lastError = "无法创建会话: " + safeMessage(e);
+            return null;
+        }
+    }
+
+    public synchronized boolean selectSession(String id) {
+        if (running || id == null) {
+            return false;
+        }
+        for (ChatSession session : sessions) {
+            if (id.equals(session.id())) {
+                current = session;
+                registry.clearSessionApprovals();
+                toolEvents.clear();
+                lastError = null;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public synchronized boolean deleteCurrentSession() {
+        if (running || current == null) {
+            return false;
+        }
+        String id = current.id();
+        try {
+            store.delete(id);
+        } catch (Exception e) {
+            lastError = "无法删除会话: " + safeMessage(e);
+            return false;
+        }
+        sessions.removeIf(session -> id.equals(session.id()));
+        if (sessions.isEmpty()) {
+            try {
+                sessions.add(store.create());
+            } catch (IOException e) {
+                lastError = "无法创建新会话: " + safeMessage(e);
+            }
+        }
+        current = sessions.isEmpty() ? null : sessions.get(0);
+        registry.clearSessionApprovals();
+        toolEvents.clear();
+        return true;
+    }
+
+    public synchronized void send(String text) {
+        String question = text == null ? "" : text.trim();
+        if (question.isEmpty() || running) {
+            return;
+        }
+        if (current == null) {
+            lastError = "没有可用会话";
+            return;
+        }
+        List<AgentMessage> history = buildHistory(current);
+        long now = System.currentTimeMillis();
+        current.addUser(question, now);
+        toolEvents.clear();
+        activity = null;
+        lastError = null;
+        saveQuietly();
+        if (apiKey.isEmpty()) {
+            current.addAssistant("未配置 API Key：请在 config/mykei-client.toml 中填写 apiKey 后重启游戏。", now);
+            saveQuietly();
+            return;
+        }
+        running = true;
+        stopping = false;
+        pending = null;
+        AtomicBoolean cancel = new AtomicBoolean(false);
+        currentCancel = cancel;
+        final ChatSession sessionRef = current;
+        final List<AgentMessage> historyRef = List.copyOf(history);
+        CompletableFuture.runAsync(() -> executeTurn(sessionRef, historyRef, question, cancel), executor);
+    }
+
+    public void stop() {
+        CompletableFuture<ConfirmationResult> pendingFuture = null;
+        synchronized (this) {
+            if (!running) {
+                return;
+            }
+            stopping = true;
+            if (currentCancel != null) {
+                currentCancel.set(true);
+            }
+            if (pending != null) {
+                pendingFuture = pending.future;
+                pending = null;
+            }
+        }
+        if (pendingFuture != null) {
+            pendingFuture.complete(ConfirmationResult.DENY);
+        }
+    }
+
+    private void executeTurn(ChatSession sessionRef, List<AgentMessage> historyRef, String question,
+                             AtomicBoolean cancel) {
+        try {
+            AgentListener listener = new AgentListener() {
+                @Override
+                public void onToolCall(ToolCall call) {
+                    synchronized (KeiChatController.this) {
+                        toolEvents.add("call:" + call.name());
+                        activity = "calling " + call.name();
+                    }
+                }
+
+                @Override
+                public void onToolResult(String toolName, ToolResult result) {
+                    synchronized (KeiChatController.this) {
+                        toolEvents.add("result:" + toolName + ":" + (result.ok() ? "ok" : "error"));
+                        activity = null;
+                        if (sessionRef == current) {
+                            sessionRef.addTool(toolName, result.ok() ? "ok" : "error", System.currentTimeMillis());
+                            saveQuietly();
+                        }
+                    }
+                }
+            };
+            AgentTurnResult result = runtime.run(historyRef, question, PermissionLevel.OBSERVE, cancel, listener);
+            synchronized (this) {
+                if (sessionRef == current) {
+                    long now = System.currentTimeMillis();
+                    if (result.cancelled()) {
+                        sessionRef.addAssistant("（已停止）", now);
+                    } else if (result.error() != null) {
+                        lastError = result.error();
+                        sessionRef.addAssistant("错误: " + result.error(), now);
+                    } else {
+                        sessionRef.addAssistant(result.content(), now);
+                    }
+                    saveQuietly();
+                }
+            }
+        } catch (Throwable t) {
+            synchronized (this) {
+                lastError = safeMessage(t);
+                if (sessionRef == current) {
+                    sessionRef.addAssistant("错误: " + lastError, System.currentTimeMillis());
+                    saveQuietly();
+                }
+            }
+        } finally {
+            synchronized (this) {
+                running = false;
+                stopping = false;
+                activity = null;
+                pending = null;
+                currentCancel = null;
+            }
+        }
+    }
+
+    private List<AgentMessage> buildHistory(ChatSession session) {
+        List<AgentMessage> history = new ArrayList<>();
+        for (SessionMessage message : session.messages()) {
+            if (SessionMessage.ROLE_USER.equals(message.role())) {
+                history.add(AgentMessage.user(message.content()));
+            } else if (SessionMessage.ROLE_ASSISTANT.equals(message.role())) {
+                history.add(AgentMessage.assistant(message.content()));
+            }
+        }
+        if (maxHistoryMessages > 0 && history.size() > maxHistoryMessages) {
+            return new ArrayList<>(history.subList(history.size() - maxHistoryMessages, history.size()));
+        }
+        if (maxHistoryMessages == 0) {
+            return new ArrayList<>();
+        }
+        return new ArrayList<>(new ArrayDeque<>(history));
+    }
+
+    private void saveQuietly() {
+        if (current == null) {
+            return;
+        }
+        try {
+            store.save(current);
+        } catch (Exception e) {
+            lastError = "无法保存会话: " + safeMessage(e);
+        }
+    }
+
+    private static String safeMessage(Throwable t) {
+        String message = t.getMessage();
+        return message == null || message.isBlank() ? t.getClass().getSimpleName() : message;
+    }
+}

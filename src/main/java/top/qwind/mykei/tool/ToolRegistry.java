@@ -14,7 +14,7 @@ import top.qwind.mykei.agent.ToolSchema;
 
 public final class ToolRegistry {
     private final AuditLogger audit;
-    private final ConfirmationHandler confirmation;
+    private volatile ConfirmationHandler confirmation;
     private final int maxResultChars;
     private final Map<String, KeiTool> tools = new LinkedHashMap<>();
     private final Set<String> sessionApproved = new HashSet<>();
@@ -23,6 +23,10 @@ public final class ToolRegistry {
         this.audit = new AuditLogger(auditDir, secrets);
         this.confirmation = confirmation == null ? ConfirmationHandler.denyAll() : confirmation;
         this.maxResultChars = Math.max(1, maxResultChars);
+    }
+
+    public void setConfirmationHandler(ConfirmationHandler confirmation) {
+        this.confirmation = confirmation == null ? ConfirmationHandler.denyAll() : confirmation;
     }
 
     public void register(KeiTool tool) {

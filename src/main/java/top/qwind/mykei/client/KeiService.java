@@ -1,0 +1,109 @@
+package top.qwind.mykei.client;
+
+import com.google.gson.Gson;
+import java.net.http.HttpClient;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.concurrent.Executors;
+import net.minecraftforge.fml.loading.FMLPaths;
+import top.qwind.mykei.agent.ChatModel;
+import top.qwind.mykei.agent.OpenAiClient;
+import top.qwind.mykei.config.KeiConfig;
+import top.qwind.mykei.knowledge.MinecraftKnowledgeBase;
+import top.qwind.mykei.session.SessionStore;
+import top.qwind.mykei.tool.ConfirmationHandler;
+import top.qwind.mykei.tool.ToolRegistry;
+import top.qwind.mykei.tool.game.GameQueries;
+import top.qwind.mykei.tool.game.GameStateTool;
+import top.qwind.mykei.tool.game.GuiScreenTool;
+import top.qwind.mykei.tool.game.MinecraftGameQueries;
+import top.qwind.mykei.tool.game.PlayerInventoryTool;
+import top.qwind.mykei.tool.game.PlayerStateTool;
+import top.qwind.mykei.tool.game.SettingsGetTool;
+import top.qwind.mykei.tool.game.WorldScanTool;
+import top.qwind.mykei.tool.knowledge.ConfigReadTool;
+import top.qwind.mykei.tool.knowledge.ItemsInfoTool;
+import top.qwind.mykei.tool.knowledge.ItemsSearchTool;
+import top.qwind.mykei.tool.knowledge.LogsSearchTool;
+import top.qwind.mykei.tool.knowledge.LogsTailTool;
+import top.qwind.mykei.tool.knowledge.ModsListTool;
+import top.qwind.mykei.tool.knowledge.QuestsSearchTool;
+import top.qwind.mykei.tool.knowledge.RecipesCraftableTool;
+import top.qwind.mykei.tool.knowledge.RecipesLookupTool;
+import top.qwind.mykei.tool.knowledge.RecipesUsageTool;
+import top.qwind.mykei.tool.web.WebSearchTool;
+import top.qwind.mykei.web.WebSearchClient;
+
+public final class KeiService {
+    private static KeiChatController controller;
+
+    private KeiService() {
+    }
+
+    public static synchronized KeiChatController controller() {
+        if (controller == null) {
+            controller = create();
+        }
+        return controller;
+    }
+
+    public static synchronized void reset() {
+        controller = null;
+    }
+
+    private static KeiChatController create() {
+        Path gameDir = FMLPaths.GAMEDIR.get();
+        Path configDir = FMLPaths.CONFIGDIR.get();
+        String apiKey = KeiConfig.apiKey();
+
+        ToolRegistry registry = new ToolRegistry(
+                gameDir.resolve("mykei").resolve("audit"),
+                ConfirmationHandler.denyAll(),
+                KeiConfig.maxToolResultChars(),
+                apiKey);
+
+        GameQueries queries = new MinecraftGameQueries();
+        registry.register(new GameStateTool(queries));
+        registry.register(new PlayerStateTool(queries));
+        registry.register(new PlayerInventoryTool(queries));
+        registry.register(new SettingsGetTool(queries));
+        registry.register(new GuiScreenTool(queries));
+        registry.register(new WorldScanTool(queries));
+
+        MinecraftKnowledgeBase knowledge = new MinecraftKnowledgeBase(gameDir);
+        registry.register(new ItemsSearchTool(knowledge));
+        registry.register(new ItemsInfoTool(knowledge));
+        registry.register(new RecipesLookupTool(knowledge));
+        registry.register(new RecipesUsageTool(knowledge));
+        registry.register(new RecipesCraftableTool(knowledge));
+        registry.register(new ModsListTool(knowledge));
+        registry.register(new QuestsSearchTool(knowledge));
+
+        Path logFile = gameDir.resolve("logs").resolve("latest.log");
+        registry.register(new LogsTailTool(logFile, apiKey));
+        registry.register(new LogsSearchTool(logFile, apiKey));
+        registry.register(new ConfigReadTool(configDir, apiKey));
+
+        HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+        registry.register(new WebSearchTool(new WebSearchClient(httpClient),
+                KeiConfig.webSearchUrl(), KeiConfig.webSearchMaxResults()));
+
+        ChatModel model = new OpenAiClient(KeiConfig.apiUrl(), apiKey, KeiConfig.model(),
+                Duration.ofSeconds(KeiConfig.requestTimeoutSeconds()), new Gson());
+        SessionStore store = new SessionStore(gameDir.resolve("mykei").resolve("chats"));
+        KeiChatController created = new KeiChatController(
+                model,
+                store,
+                registry,
+                Executors.newSingleThreadExecutor(r -> {
+                    Thread thread = new Thread(r, "mykei-agent");
+                    thread.setDaemon(true);
+                    return thread;
+                }),
+                KeiConfig.maxToolRounds(),
+                KeiConfig.maxHistoryMessages(),
+                apiKey);
+        registry.setConfirmationHandler(created);
+        return created;
+    }
+}

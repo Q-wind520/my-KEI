@@ -1,19 +1,328 @@
 package top.qwind.mykei.client;
 
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.FormattedCharSequence;
+import org.lwjgl.glfw.GLFW;
+import top.qwind.mykei.config.KeiConfig;
+import top.qwind.mykei.session.ChatSession;
+import top.qwind.mykei.session.SessionMessage;
+import top.qwind.mykei.tool.ConfirmationResult;
 
 public final class KeiScreen extends Screen {
+    private static final int COLOR_BG = 0xF20A1020;
+    private static final int COLOR_HEADER_TOP = 0xFF182842;
+    private static final int COLOR_HEADER_BOTTOM = 0xFF101A2C;
+    private static final int COLOR_BORDER = 0xFF243552;
+    private static final int COLOR_SELECTED = 0xFF1E3558;
+    private static final int COLOR_ACCENT = 0xFF7CC4FF;
+    private static final int COLOR_USER = 0xFF9ED4FF;
+    private static final int COLOR_ASSISTANT = 0xFFB9F2E4;
+    private static final int COLOR_TOOL = 0xFF8A9BB5;
+    private static final int COLOR_TEXT = 0xFFE8EEF7;
+    private static final int COLOR_MUTED = 0xFF9AA8BD;
+    private static final int COLOR_CARD = 0xFF2A1F12;
+    private static final int COLOR_CARD_BORDER = 0xFFFFB965;
+    private static final int COLOR_CARD_TITLE = 0xFFFFD89A;
+    private static final int ROW_H = 22;
+    private static final int LINE_H = 11;
+
+    private record SessionRow(int x, int y, int w, int h, String id) {
+    }
+
+    private record ChatLine(FormattedCharSequence sequence, int color) {
+    }
+
+    private KeiChatController controller;
+    private EditBox input;
+    private Button sendButton;
+    private Button stopButton;
+    private Button newButton;
+    private Button deleteButton;
+    private Button allowOnceButton;
+    private Button allowSessionButton;
+    private Button denyButton;
+
+    private final List<SessionRow> sessionRows = new ArrayList<>();
+    private int scrollOffset;
+    private int maxScroll;
+    private int sidebarW;
+    private int chatX;
+    private int chatY;
+    private int chatW;
+    private int chatBottom;
+
     public KeiScreen() {
         super(Component.literal("KEI OS"));
     }
 
     @Override
+    protected void init() {
+        this.controller = KeiService.controller();
+        this.sidebarW = Math.max(130, Math.min(170, this.width / 5));
+        int pad = 10;
+        this.chatX = sidebarW + pad;
+        this.chatY = 36;
+        this.chatW = Math.max(160, this.width - chatX - pad);
+        int inputY = this.height - 30;
+        this.chatBottom = inputY - 8;
+
+        this.input = new EditBox(this.font, chatX + 6, inputY, Math.max(80, chatW - 112), 20,
+                Component.literal("Ask KEI"));
+        this.input.setHint(Component.literal("Ask KEI anything... (Enter to send)"));
+        this.input.setMaxLength(2000);
+        this.addRenderableWidget(this.input);
+        this.setInitialFocus(this.input);
+
+        this.sendButton = this.addRenderableWidget(Button.builder(Component.literal("Send"), b -> submit())
+                .bounds(chatX + chatW - 102, inputY, 48, 20).build());
+        this.stopButton = this.addRenderableWidget(Button.builder(Component.literal("Stop"), b -> controller.stop())
+                .bounds(chatX + chatW - 50, inputY, 48, 20).build());
+
+        this.newButton = this.addRenderableWidget(Button.builder(Component.literal("New Chat"), b -> {
+            controller.newSession();
+            scrollOffset = 0;
+        }).bounds(8, this.height - 58, sidebarW - 16, 20).build());
+        this.deleteButton = this.addRenderableWidget(Button.builder(Component.literal("Delete Chat"), b -> {
+            controller.deleteCurrentSession();
+            scrollOffset = 0;
+        }).bounds(8, this.height - 34, sidebarW - 16, 20).build());
+
+        int cardY = inputY - 68;
+        this.allowOnceButton = this.addRenderableWidget(Button.builder(Component.literal("Allow once"), b ->
+                controller.resolveConfirmation(ConfirmationResult.ALLOW_ONCE)).bounds(chatX + 10, cardY + 34, 86, 18).build());
+        this.allowSessionButton = this.addRenderableWidget(Button.builder(Component.literal("Allow session"), b ->
+                controller.resolveConfirmation(ConfirmationResult.ALLOW_SESSION)).bounds(chatX + 102, cardY + 34, 100, 18).build());
+        this.denyButton = this.addRenderableWidget(Button.builder(Component.literal("Deny"), b ->
+                controller.resolveConfirmation(ConfirmationResult.DENY)).bounds(chatX + 208, cardY + 34, 60, 18).build());
+        this.allowOnceButton.visible = false;
+        this.allowSessionButton.visible = false;
+        this.denyButton.visible = false;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (controller == null) {
+            return;
+        }
+        boolean busy = controller.isRunning();
+        if (sendButton != null) {
+            sendButton.active = !busy;
+            stopButton.active = busy;
+            newButton.active = !busy;
+            deleteButton.active = !busy;
+        }
+        boolean pending = controller.pendingConfirmation() != null;
+        allowOnceButton.visible = pending;
+        allowSessionButton.visible = pending;
+        denyButton.visible = pending;
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics);
-        graphics.drawCenteredString(this.font, this.title, this.width / 2, this.height / 2, 0xFFFFFF);
+        graphics.fill(0, 0, this.width, this.height, COLOR_BG);
+        graphics.fillGradient(0, 0, this.width, 30, COLOR_HEADER_TOP, COLOR_HEADER_BOTTOM);
+        graphics.fill(this.sidebarW, 30, this.sidebarW + 1, this.height, COLOR_BORDER);
+        graphics.fill(0, 29, this.width, 30, COLOR_BORDER);
+
+        graphics.drawString(this.font, "KEI OS", 10, 11, 0xFFEAF4FF, true);
+        String status = controller == null ? "loading" : ("● " + controller.status());
+        int statusColor = controller != null && controller.isRunning() ? COLOR_ACCENT : COLOR_MUTED;
+        int statusX = this.width - this.font.width(status) - 10;
+        graphics.drawString(this.font, status, statusX, 11, statusColor, true);
+        String meta = "permission: " + safePermission() + "   model: " + safeModel();
+        graphics.drawString(this.font, meta, Math.max(80, statusX - this.font.width(meta) - 14), 11, COLOR_MUTED);
+
+        renderSidebar(graphics);
+        renderChat(graphics);
+        renderConfirmation(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
+    }
+
+    private String safePermission() {
+        try {
+            return KeiConfig.defaultPermission();
+        } catch (RuntimeException e) {
+            return "observe";
+        }
+    }
+
+    private String safeModel() {
+        try {
+            return KeiConfig.model();
+        } catch (RuntimeException e) {
+            return "model";
+        }
+    }
+
+    private void renderSidebar(GuiGraphics graphics) {
+        graphics.drawString(this.font, "Sessions", 10, 38, COLOR_MUTED, true);
+        sessionRows.clear();
+        if (controller == null) {
+            return;
+        }
+        List<ChatSession> sessions = controller.sessions();
+        ChatSession current = controller.currentSession();
+        int rowY = 52;
+        int maxRows = Math.max(0, (this.height - rowY - 66) / ROW_H);
+        for (int i = 0; i < sessions.size() && i < maxRows; i++) {
+            ChatSession session = sessions.get(i);
+            boolean selected = current != null && current.id().equals(session.id());
+            int y = rowY + i * ROW_H;
+            if (selected) {
+                graphics.fill(6, y, this.sidebarW - 6, y + ROW_H - 2, COLOR_SELECTED);
+                graphics.fill(6, y, 8, y + ROW_H - 2, COLOR_ACCENT);
+            }
+            String title = session.title() == null ? "New Chat" : session.title();
+            while (this.font.width(title) > this.sidebarW - 24 && title.length() > 1) {
+                title = title.substring(0, title.length() - 1);
+            }
+            graphics.drawString(this.font, title, 12, y + 6, selected ? 0xFFFFFFFF : COLOR_MUTED);
+            sessionRows.add(new SessionRow(6, y, this.sidebarW - 12, ROW_H - 2, session.id()));
+        }
+    }
+
+    private void renderChat(GuiGraphics graphics) {
+        if (controller == null) {
+            return;
+        }
+        List<ChatLine> lines = new ArrayList<>();
+        for (SessionMessage message : controller.messages()) {
+            String prefix;
+            int color;
+            if (SessionMessage.ROLE_USER.equals(message.role())) {
+                prefix = "You: ";
+                color = COLOR_USER;
+            } else if (SessionMessage.ROLE_ASSISTANT.equals(message.role())) {
+                prefix = "KEI: ";
+                color = COLOR_ASSISTANT;
+            } else {
+                prefix = "  · ";
+                color = COLOR_TOOL;
+            }
+            String text = prefix + (message.content() == null ? "" : message.content());
+            for (FormattedCharSequence sequence : this.font.split(Component.literal(text), Math.max(60, chatW - 20))) {
+                lines.add(new ChatLine(sequence, color));
+            }
+            lines.add(new ChatLine(null, color));
+        }
+        if (controller.isRunning()) {
+            String status = "  … " + controller.status();
+            for (FormattedCharSequence sequence : this.font.split(Component.literal(status), Math.max(60, chatW - 20))) {
+                lines.add(new ChatLine(sequence, COLOR_ACCENT));
+            }
+        }
+        if (lines.isEmpty()) {
+            String hint = "Ask KEI about your position, inventory, items, recipes, mods, settings or logs.";
+            for (FormattedCharSequence sequence : this.font.split(Component.literal(hint), Math.max(60, chatW - 20))) {
+                lines.add(new ChatLine(sequence, COLOR_MUTED));
+            }
+        }
+        int visible = Math.max(1, (chatBottom - chatY) / LINE_H);
+        int max = Math.max(0, lines.size() - visible);
+        maxScroll = max;
+        scrollOffset = Math.max(0, Math.min(scrollOffset, max));
+        int start = Math.max(0, lines.size() - visible - scrollOffset);
+        int end = Math.min(lines.size(), start + visible);
+        graphics.enableScissor(chatX, chatY, chatX + chatW, chatBottom);
+        int y = chatY + 2;
+        for (int i = start; i < end; i++) {
+            ChatLine line = lines.get(i);
+            if (line.sequence() != null) {
+                graphics.drawString(this.font, line.sequence(), chatX + 4, y, line.color());
+            }
+            y += LINE_H;
+        }
+        graphics.disableScissor();
+        if (maxScroll > 0) {
+            int trackTop = chatY + 4;
+            int trackH = Math.max(20, chatBottom - trackTop - 4);
+            int barH = Math.max(12, trackH * visible / Math.max(1, lines.size()));
+            int barY = trackTop + (int) ((long) (trackH - barH) * (maxScroll - scrollOffset) / Math.max(1, maxScroll));
+            graphics.fill(chatX + chatW - 4, barY, chatX + chatW - 1, barY + barH, 0xFF3B5A86);
+        }
+    }
+
+    private void renderConfirmation(GuiGraphics graphics) {
+        if (controller == null) {
+            return;
+        }
+        KeiChatController.ConfirmationPrompt pending = controller.pendingConfirmation();
+        if (pending == null) {
+            return;
+        }
+        int cardY = this.height - 30 - 68;
+        int cardH = 60;
+        graphics.fill(chatX, cardY, chatX + chatW, cardY + cardH, COLOR_CARD);
+        graphics.fill(chatX, cardY, chatX + chatW, cardY + 1, COLOR_CARD_BORDER);
+        graphics.fill(chatX, cardY + cardH - 1, chatX + chatW, cardY + cardH, COLOR_CARD_BORDER);
+        graphics.fill(chatX, cardY, chatX + 1, cardY + cardH, COLOR_CARD_BORDER);
+        graphics.fill(chatX + chatW - 1, cardY, chatX + chatW, cardY + cardH, COLOR_CARD_BORDER);
+        graphics.drawString(this.font, "Permission request: " + pending.toolName(), chatX + 10, cardY + 8,
+                COLOR_CARD_TITLE, true);
+        String summary = pending.summary();
+        if (this.font.width(summary) > chatW - 24) {
+            summary = summary.substring(0, Math.max(1, summary.length() - 3)) + "...";
+        }
+        graphics.drawString(this.font, summary, chatX + 10, cardY + 20, COLOR_TEXT);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            this.onClose();
+            return true;
+        }
+        if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)
+                && input != null && input.isFocused()) {
+            submit();
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && controller != null) {
+            for (SessionRow row : sessionRows) {
+                if (mouseX >= row.x() && mouseX <= row.x() + row.w() && mouseY >= row.y() && mouseY <= row.y() + row.h()) {
+                    if (controller.selectSession(row.id())) {
+                        scrollOffset = 0;
+                    }
+                    return true;
+                }
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollY) {
+        if (mouseX >= chatX && mouseX <= chatX + chatW && mouseY >= chatY && mouseY <= chatBottom) {
+            scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset + (int) Math.round(scrollY * 3)));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollY);
+    }
+
+    private void submit() {
+        if (controller == null || input == null || controller.isRunning()) {
+            return;
+        }
+        String text = input.getValue();
+        if (text == null || text.trim().isEmpty()) {
+            return;
+        }
+        input.setValue("");
+        scrollOffset = 0;
+        controller.send(text);
     }
 
     @Override
