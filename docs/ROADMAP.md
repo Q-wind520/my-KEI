@@ -1,6 +1,6 @@
 # my-KEI 路线图
 
-> 当前处于 **设计已确认、准备实施** 阶段，以下阶段尚未开始；M0 实施计划见 `docs/superpowers/plans/2026-12-20-m0-scaffold.md`。每个阶段完成后应更新 README 的状态与 `docs/HANDOFF.md`。
+> 当前 **M0–M2 已完成并在纯净 Forge 实例 `my-KEI-Test` 验证**（KEI OS + 全知）；M3 及后续阶段尚未开始。计划见 `docs/superpowers/plans/2026-12-20-m0-scaffold.md` 与 `docs/superpowers/plans/2026-12-20-omniscience-m1-m2.md`。每个阶段完成后应更新 README 的状态与 `docs/HANDOFF.md`。
 
 ## M0 — 项目脚手架（已完成，2026-12-20）
 
@@ -14,7 +14,7 @@
 
 > 已完成验证（2026-12-20）：在独立纯净 Forge 实例 `my-KEI-Test`（1.20.1 + Forge 47.4.28，仅装 my-KEI）中 `/kei` 与 `Shift+F8` 均可打开 `KEI OS`，`Esc` 可关闭，配置默认值与日志均通过；Monifactory/AURA 的 F8 冲突待后续整合包环境再验证。
 
-## M1 — KEI OS UI + Agent 循环（最小可用）
+## M1 — KEI OS UI + Agent 循环（已完成，2026-12-20）
 
 - `/kei` / `Shift+F8` 呼出的 `KEI OS` 覆盖层：实时聊天记录、输入框、发送/停止、设置页、状态栏、会话管理（新建/切换/重命名/删除会话）
 - OpenAI 兼容客户端（DeepSeek 默认），支持 tool calls 与流式；网络异步、不阻塞游戏线程
@@ -25,7 +25,9 @@
 
 **验收**：在 Monifactory 里用 `/kei` 问“我现在在哪/背包里有什么/现在多少级”，agent 能调用工具给出真实答案；停止按钮可用。
 
-## M2 — 知识索引与只读工具
+> 已完成验证（2026-12-20）：KEI OS 聊天 UI（会话新建/切换/删除、输入、工具调用摘要、Stop、权限确认卡片）已实现；OpenAI 兼容客户端 + tool-calling 循环 + Tool Registry（权限/确认/审计/截断）+ 会话持久化完成；65 个单测通过；纯净 Forge `my-KEI-Test` 中使用 mock LLM 与真实 DeepSeek 均验证“提问 → 调用真实工具 → 基于真实数据回答”。DeepSeek 要求工具名匹配 `^[a-zA-Z0-9_-]+$`，OpenAI 客户端已做点号到下划线的双向映射。
+
+## M2 — 知识索引与只读工具（已完成核心，2026-12-20）
 
 - 异步索引：物品（ID/中文名/英文名/tooltip/标签/模组）、模组列表、配方、FTB Quests 章节/任务/进度
 - 检索：中英文分词/子串/别名混合；返回精简片段 + ID，支持分页
@@ -35,6 +37,8 @@
 - 重点测试中文提问（“钢怎么获得”“青铜锅炉怎么做”“这个任务要什么”）
 
 **验收**：agent 对 Monifactory 的任务、物品、配方问题能基于真实数据回答；不把全量索引发给模型；单次问答延迟可接受。
+
+> 已完成验证（2026-12-20，纯净 Forge 环境）：已实现工具 `game.state`、`player.state`、`player.inventory`、`settings.get`、`gui.screen`（屏蔽 KEI OS 自身 UI）、`world.scan`、`items.search/info`、`recipes.lookup/usage/craftable`、`mods.list`、`quests.search`（FTB SNBT 文件文本搜索降级，进度 API 待接）、`logs.tail/search`、`config.read`（路径越界拒绝 + 密钥脱敏）、`web.search`（默认必确认，可本次会话允许；默认 Bing HTML 端点，解析失败可换 `webSearchUrl`）。物品搜索支持中英文二元组分词/ID/标签；配方来自 `RecipeManager`，EMI/GTCEu 自定义配方与 FTB 进度 API 待 Monifactory 环境接入。真实 DeepSeek 已验证能基于工具结果回答位置、配方、附近方块、背包、设置/模组等；mock LLM 额外验证了物品/配方/模组/日志/配置/任务搜索与网络搜索确认流程。
 
 ## M3 — 玩家动作与接管模式
 
