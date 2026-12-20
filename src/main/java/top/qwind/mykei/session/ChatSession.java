@@ -13,6 +13,7 @@ public final class ChatSession {
     private long createdAt;
     private long updatedAt;
     private List<SessionMessage> messages = new ArrayList<>();
+    private transient int persistedMessages;
 
     public ChatSession() {
     }
@@ -24,6 +25,7 @@ public final class ChatSession {
         session.createdAt = now;
         session.updatedAt = now;
         session.messages = new ArrayList<>();
+        session.persistedMessages = 0;
         return session;
     }
 
@@ -74,6 +76,26 @@ public final class ChatSession {
         updatedAt = now;
     }
 
+    int persistedMessages() {
+        return persistedMessages;
+    }
+
+    void markPersisted(int count) {
+        this.persistedMessages = Math.max(0, Math.min(count, messages == null ? 0 : messages.size()));
+    }
+
+    void replayMessage(SessionMessage message) {
+        ensureMessages();
+        messages.add(message);
+        if (message.createdAt() > 0) {
+            updatedAt = message.createdAt();
+        }
+        if (SessionMessage.ROLE_USER.equals(message.role())
+                && (title == null || title.isBlank() || DEFAULT_TITLE.equals(title))) {
+            title = titleFrom(message.content());
+        }
+    }
+
     private void ensureMessages() {
         if (messages == null) {
             messages = new ArrayList<>();
@@ -81,7 +103,7 @@ public final class ChatSession {
     }
 
     private static String titleFrom(String text) {
-        String normalized = text.trim().replaceAll("\\s+", " ");
+        String normalized = text == null ? "" : text.trim().replaceAll("\\s+", " ");
         if (normalized.isEmpty()) {
             return DEFAULT_TITLE;
         }

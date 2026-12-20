@@ -1,0 +1,62 @@
+package top.qwind.mykei.i18n;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import org.junit.jupiter.api.Test;
+
+class LangFilesTest {
+    private static JsonObject load(String lang) throws Exception {
+        String path = "assets/mykei/lang/" + lang + ".json";
+        try (InputStream in = LangFilesTest.class.getClassLoader().getResourceAsStream(path)) {
+            assertNotNull(in, "missing resource " + path);
+            return JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+        }
+    }
+
+    private static Set<String> keys(JsonObject object) {
+        Set<String> keys = new TreeSet<>();
+        for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+            keys.add(entry.getKey());
+        }
+        return keys;
+    }
+
+    @Test
+    void englishAndChineseLangFilesHaveSameKeysAndRequiredUiKeys() throws Exception {
+        JsonObject en = load("en_us");
+        JsonObject zh = load("zh_cn");
+        Set<String> enKeys = keys(en);
+        Set<String> zhKeys = keys(zh);
+        assertEquals(enKeys, zhKeys);
+        List<String> required = List.of(
+                "key.categories.mykei", "key.mykei.open",
+                "kei.permission.observe", "kei.permission.play", "kei.permission.operator",
+                "kei.status.idle", "kei.status.thinking", "kei.status.stopping",
+                "kei.status.confirmation", "kei.status.activity",
+                "kei.header.meta", "kei.sidebar.sessions", "kei.chat.new_title",
+                "kei.chat.empty_hint", "kei.chat.prefix.user", "kei.chat.prefix.assistant",
+                "kei.chat.prefix.tool", "kei.chat.activity",
+                "kei.input.hint", "kei.input.placeholder",
+                "kei.button.send", "kei.button.stop", "kei.button.new_chat", "kei.button.delete_chat",
+                "kei.confirm.title", "kei.button.allow_once", "kei.button.allow_session",
+                "kei.button.once", "kei.button.session", "kei.button.deny");
+        for (String key : required) {
+            assertTrue(enKeys.contains(key), "en missing " + key);
+            assertFalse(en.get(key).getAsString().isBlank(), "en blank " + key);
+            assertFalse(zh.get(key).getAsString().isBlank(), "zh blank " + key);
+        }
+        assertNotEquals(en.get("kei.button.send").getAsString(), zh.get("kei.button.send").getAsString());
+        assertNotEquals(en.get("kei.sidebar.sessions").getAsString(), zh.get("kei.sidebar.sessions").getAsString());
+        assertNotEquals(en.get("kei.status.idle").getAsString(), zh.get("kei.status.idle").getAsString());
+    }
+}

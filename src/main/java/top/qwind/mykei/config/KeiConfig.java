@@ -19,7 +19,6 @@ public final class KeiConfig {
     private static final ForgeConfigSpec.ConfigValue<Boolean> CONFIRM_WRITES;
     private static final ForgeConfigSpec.IntValue MAX_TOOL_ROUNDS;
     private static final ForgeConfigSpec.IntValue REQUEST_TIMEOUT_SECONDS;
-    private static final ForgeConfigSpec.IntValue MAX_HISTORY_MESSAGES;
     private static final ForgeConfigSpec.IntValue MAX_TOOL_RESULT_CHARS;
     private static final ForgeConfigSpec.ConfigValue<String> WEB_SEARCH_URL;
     private static final ForgeConfigSpec.IntValue WEB_SEARCH_MAX_RESULTS;
@@ -48,9 +47,6 @@ public final class KeiConfig {
         REQUEST_TIMEOUT_SECONDS = builder
                 .comment("LLM request timeout in seconds")
                 .defineInRange("requestTimeoutSeconds", 60, 5, 300);
-        MAX_HISTORY_MESSAGES = builder
-                .comment("Maximum previous chat messages sent to the model")
-                .defineInRange("maxHistoryMessages", 20, 0, 100);
         MAX_TOOL_RESULT_CHARS = builder
                 .comment("Maximum serialized characters returned from one tool call")
                 .defineInRange("maxToolResultChars", 8000, 500, 100000);
@@ -92,10 +88,6 @@ public final class KeiConfig {
 
     public static int requestTimeoutSeconds() {
         return REQUEST_TIMEOUT_SECONDS.get();
-    }
-
-    public static int maxHistoryMessages() {
-        return MAX_HISTORY_MESSAGES.get();
     }
 
     public static int maxToolResultChars() {

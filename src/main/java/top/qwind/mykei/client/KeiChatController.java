@@ -2,9 +2,7 @@ package top.qwind.mykei.client;
 
 import com.google.gson.JsonObject;
 import java.io.IOException;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -45,7 +43,6 @@ public final class KeiChatController implements ConfirmationHandler {
     private final ToolRegistry registry;
     private final Executor executor;
     private final AgentRuntime runtime;
-    private final int maxHistoryMessages;
     private final String apiKey;
 
     private final List<ChatSession> sessions = new ArrayList<>();
@@ -60,11 +57,10 @@ public final class KeiChatController implements ConfirmationHandler {
     private PendingRequest pending;
 
     public KeiChatController(ChatModel model, SessionStore store, ToolRegistry registry, Executor executor,
-                             int maxToolRounds, int maxHistoryMessages, String apiKey) {
+                             int maxToolRounds, String apiKey) {
         this.store = store;
         this.registry = registry;
         this.executor = executor;
-        this.maxHistoryMessages = Math.max(0, maxHistoryMessages);
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.runtime = new AgentRuntime(model, registry, maxToolRounds, KeiPrompt.systemPrompt());
         this.sessions.addAll(store.list());
@@ -101,6 +97,14 @@ public final class KeiChatController implements ConfirmationHandler {
         return running;
     }
 
+    public boolean isStopping() {
+        return stopping;
+    }
+
+    public String currentActivity() {
+        return activity;
+    }
+
     public String status() {
         if (!running) {
             return "idle";
@@ -112,7 +116,7 @@ public final class KeiChatController implements ConfirmationHandler {
             return "waiting for confirmation";
         }
         String currentActivity = activity;
-        return currentActivity == null || currentActivity.isBlank() ? "thinking" : currentActivity;
+        return currentActivity == null || currentActivity.isBlank() ? "thinking" : "calling " + currentActivity;
     }
 
     public synchronized String lastError() {
@@ -122,9 +126,7 @@ public final class KeiChatController implements ConfirmationHandler {
     public synchronized ConfirmationPrompt pendingConfirmation() {
         if (pending != null && pending.future.isDone()) {
             pending = null;
-            if (activity != null && activity.startsWith("waiting for confirmation")) {
-                activity = null;
-            }
+            activity = null;
         }
         return pending == null ? null : new ConfirmationPrompt(pending.toolName, pending.summary);
     }
@@ -151,7 +153,7 @@ public final class KeiChatController implements ConfirmationHandler {
                 return future;
             }
             pending = new PendingRequest(toolName, summary == null ? "" : summary, future);
-            activity = "waiting for confirmation: " + toolName;
+            activity = toolName;
         }
         return future;
     }
@@ -281,7 +283,7 @@ public final class KeiChatController implements ConfirmationHandler {
                 public void onToolCall(ToolCall call) {
                     synchronized (KeiChatController.this) {
                         toolEvents.add("call:" + call.name());
-                        activity = "calling " + call.name();
+                        activity = call.name();
                     }
                 }
 
@@ -335,6 +337,7 @@ public final class KeiChatController implements ConfirmationHandler {
     }
 
     private List<AgentMessage> buildHistory(ChatSession session) {
+        // Append-only context: replay every stored user/assistant turn in order, never rewriting or dropping entries.
         List<AgentMessage> history = new ArrayList<>();
         for (SessionMessage message : session.messages()) {
             if (SessionMessage.ROLE_USER.equals(message.role())) {
@@ -343,13 +346,7 @@ public final class KeiChatController implements ConfirmationHandler {
                 history.add(AgentMessage.assistant(message.content()));
             }
         }
-        if (maxHistoryMessages > 0 && history.size() > maxHistoryMessages) {
-            return new ArrayList<>(history.subList(history.size() - maxHistoryMessages, history.size()));
-        }
-        if (maxHistoryMessages == 0) {
-            return new ArrayList<>();
-        }
-        return new ArrayList<>(new ArrayDeque<>(history));
+        return history;
     }
 
     private void saveQuietly() {

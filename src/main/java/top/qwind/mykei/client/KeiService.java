@@ -101,7 +101,6 @@ public final class KeiService {
                     return thread;
                 }),
                 KeiConfig.maxToolRounds(),
-                KeiConfig.maxHistoryMessages(),
                 apiKey);
         registry.setConfirmationHandler(created);
         return created;

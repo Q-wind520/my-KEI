@@ -116,7 +116,7 @@ class KeiChatControllerTest {
                 (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE), 8000);
         registry.register(tool("echo", false, args -> ToolResult.ok(new JsonPrimitive("echo:hi"))));
         KeiChatController controller = new KeiChatController(model, new SessionStore(dir.resolve("chats")), registry, exec,
-                3, 20, "sk-test");
+                3, "sk-test");
         registry.setConfirmationHandler(controller);
 
         assertNotNull(controller.currentSession());
@@ -146,7 +146,7 @@ class KeiChatControllerTest {
         ExecutorService exec = preparedExecutor();
         ToolRegistry registry = new ToolRegistry(dir.resolve("audit2"),
                 (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE), 8000);
-        KeiChatController controller = new KeiChatController(model, new SessionStore(dir.resolve("chats2")), registry, exec, 3, 20, "sk-test");
+        KeiChatController controller = new KeiChatController(model, new SessionStore(dir.resolve("chats2")), registry, exec, 3, "sk-test");
         registry.setConfirmationHandler(controller);
 
         controller.send("first");
@@ -175,7 +175,7 @@ class KeiChatControllerTest {
         ToolRegistry registry = new ToolRegistry(dir.resolve("audit"),
                 (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE), 8000);
         KeiChatController controller = new KeiChatController(model, new SessionStore(dir.resolve("chats")), registry, exec,
-                3, 20, "");
+                3, "");
         registry.setConfirmationHandler(controller);
         controller.send("   ");
         assertTrue(controller.messages().isEmpty());
@@ -207,7 +207,7 @@ class KeiChatControllerTest {
             return ToolResult.ok(new JsonPrimitive("ok"));
         }));
         KeiChatController controller = new KeiChatController(model, new SessionStore(dir.resolve("chats")), registry, exec,
-                3, 20, "sk-test");
+                3, "sk-test");
         registry.setConfirmationHandler(controller);
 
         controller.send("first");
@@ -251,7 +251,7 @@ class KeiChatControllerTest {
         ToolRegistry registry = new ToolRegistry(dir.resolve("audit"),
                 (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.DENY), 8000);
         KeiChatController controller = new KeiChatController(model, new SessionStore(dir.resolve("chats")), registry, exec,
-                3, 20, "sk-test");
+                3, "sk-test");
         registry.setConfirmationHandler(controller);
         controller.send("first");
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
@@ -271,7 +271,7 @@ class KeiChatControllerTest {
         ToolRegistry registry2 = new ToolRegistry(dir.resolve("audit2"),
                 (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.DENY), 8000);
         KeiChatController controller2 = new KeiChatController(model2, new SessionStore(dir.resolve("chats2")), registry2,
-                exec2, 3, 20, "sk-test");
+                exec2, 3, "sk-test");
         registry2.setConfirmationHandler(controller2);
         controller2.send("go");
         while (model2.requests.isEmpty()) {
@@ -287,7 +287,7 @@ class KeiChatControllerTest {
     }
 
     @Test
-    void sessionManagementAndHistoryLimit(@TempDir Path dir) throws Exception {
+    void sessionManagementAndAppendOnlyFullContext(@TempDir Path dir) throws Exception {
         FakeModel model = new FakeModel()
                 .then(new ModelResponse("a1", List.of()))
                 .then(new ModelResponse("a2", List.of()));
@@ -295,7 +295,7 @@ class KeiChatControllerTest {
         ToolRegistry registry = new ToolRegistry(dir.resolve("audit"),
                 (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE), 8000);
         KeiChatController controller = new KeiChatController(model, new SessionStore(dir.resolve("chats")), registry, exec,
-                3, 2, "sk-test");
+                3, "sk-test");
         registry.setConfirmationHandler(controller);
 
         String firstId = controller.currentSession().id();
@@ -322,7 +322,7 @@ class KeiChatControllerTest {
         KeiChatController trimmed = new KeiChatController(trimModel, new SessionStore(dir.resolve("chats3")),
                 new ToolRegistry(dir.resolve("audit3"), (n, a, s) ->
                         CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE), 8000),
-                exec2, 3, 2, "sk-test");
+                exec2, 3, "sk-test");
         trimmed.send("m1");
         while (trimmed.isRunning()) Thread.sleep(10);
         trimmed.send("m2");
@@ -330,15 +330,19 @@ class KeiChatControllerTest {
         trimmed.send("m3");
         while (trimmed.isRunning()) Thread.sleep(10);
         List<AgentMessage> thirdRequest = trimModel.requests.get(2);
-        // system + last 2 history messages (user m2, assistant r2) + new user m3
-        assertEquals(4, thirdRequest.size());
+        // append-only full context: all previous user/assistant turns plus the new user message
+        assertEquals(6, thirdRequest.size());
         assertEquals("system", thirdRequest.get(0).role().wireName());
         assertEquals("user", thirdRequest.get(1).role().wireName());
-        assertEquals("m2", thirdRequest.get(1).content());
+        assertEquals("m1", thirdRequest.get(1).content());
         assertEquals("assistant", thirdRequest.get(2).role().wireName());
-        assertEquals("r2", thirdRequest.get(2).content());
+        assertEquals("r1", thirdRequest.get(2).content());
         assertEquals("user", thirdRequest.get(3).role().wireName());
-        assertEquals("m3", thirdRequest.get(3).content());
+        assertEquals("m2", thirdRequest.get(3).content());
+        assertEquals("assistant", thirdRequest.get(4).role().wireName());
+        assertEquals("r2", thirdRequest.get(4).content());
+        assertEquals("user", thirdRequest.get(5).role().wireName());
+        assertEquals("m3", thirdRequest.get(5).content());
         exec2.shutdown();
         assertTrue(exec2.awaitTermination(2, TimeUnit.SECONDS));
     }

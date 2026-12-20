@@ -6,8 +6,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import org.lwjgl.glfw.GLFW;
 import top.qwind.mykei.config.KeiConfig;
@@ -74,22 +74,22 @@ public final class KeiScreen extends Screen {
         this.chatBottom = inputY - 8;
 
         this.input = new EditBox(this.font, chatX + 6, inputY, Math.max(80, chatW - 112), 20,
-                Component.literal("Ask KEI"));
-        this.input.setHint(Component.literal("Ask KEI anything... (Enter to send)"));
+                Component.translatable("kei.input.placeholder"));
+        this.input.setHint(Component.translatable("kei.input.hint"));
         this.input.setMaxLength(2000);
         this.addRenderableWidget(this.input);
         this.setInitialFocus(this.input);
 
-        this.sendButton = this.addRenderableWidget(Button.builder(Component.literal("Send"), b -> submit())
+        this.sendButton = this.addRenderableWidget(Button.builder(Component.translatable("kei.button.send"), b -> submit())
                 .bounds(chatX + chatW - 102, inputY, 48, 20).build());
-        this.stopButton = this.addRenderableWidget(Button.builder(Component.literal("Stop"), b -> controller.stop())
+        this.stopButton = this.addRenderableWidget(Button.builder(Component.translatable("kei.button.stop"), b -> controller.stop())
                 .bounds(chatX + chatW - 50, inputY, 48, 20).build());
 
-        this.newButton = this.addRenderableWidget(Button.builder(Component.literal("New Chat"), b -> {
+        this.newButton = this.addRenderableWidget(Button.builder(Component.translatable("kei.button.new_chat"), b -> {
             controller.newSession();
             scrollOffset = 0;
         }).bounds(8, this.height - 58, sidebarW - 16, 20).build());
-        this.deleteButton = this.addRenderableWidget(Button.builder(Component.literal("Delete Chat"), b -> {
+        this.deleteButton = this.addRenderableWidget(Button.builder(Component.translatable("kei.button.delete_chat"), b -> {
             controller.deleteCurrentSession();
             scrollOffset = 0;
         }).bounds(8, this.height - 34, sidebarW - 16, 20).build());
@@ -100,15 +100,15 @@ public final class KeiScreen extends Screen {
         int buttonW = Math.max(36, (total - gap * 2) / 3);
         int buttonX = chatX + 10;
         int buttonY = cardY + 34;
-        String onceLabel = buttonW < 72 ? "Once" : "Allow once";
-        String sessionLabel = buttonW < 72 ? "Session" : "Allow session";
-        this.allowOnceButton = this.addRenderableWidget(Button.builder(Component.literal(onceLabel), b ->
+        Component onceLabel = Component.translatable(buttonW < 72 ? "kei.button.once" : "kei.button.allow_once");
+        Component sessionLabel = Component.translatable(buttonW < 72 ? "kei.button.session" : "kei.button.allow_session");
+        this.allowOnceButton = this.addRenderableWidget(Button.builder(onceLabel, b ->
                 controller.resolveConfirmation(ConfirmationResult.ALLOW_ONCE))
                 .bounds(buttonX, buttonY, buttonW, 18).build());
-        this.allowSessionButton = this.addRenderableWidget(Button.builder(Component.literal(sessionLabel), b ->
+        this.allowSessionButton = this.addRenderableWidget(Button.builder(sessionLabel, b ->
                 controller.resolveConfirmation(ConfirmationResult.ALLOW_SESSION))
                 .bounds(buttonX + buttonW + gap, buttonY, buttonW, 18).build());
-        this.denyButton = this.addRenderableWidget(Button.builder(Component.literal("Deny"), b ->
+        this.denyButton = this.addRenderableWidget(Button.builder(Component.translatable("kei.button.deny"), b ->
                 controller.resolveConfirmation(ConfirmationResult.DENY))
                 .bounds(buttonX + (buttonW + gap) * 2, buttonY, buttonW, 18).build());
         this.allowOnceButton.visible = false;
@@ -143,11 +143,11 @@ public final class KeiScreen extends Screen {
         graphics.fill(0, 29, this.width, 30, COLOR_BORDER);
 
         graphics.drawString(this.font, "KEI OS", 10, 11, 0xFFEAF4FF, true);
-        String status = controller == null ? "loading" : ("● " + controller.status());
+        String status = "● " + localizedStatus();
         int statusColor = controller != null && controller.isRunning() ? COLOR_ACCENT : COLOR_MUTED;
         int statusX = this.width - this.font.width(status) - 10;
         graphics.drawString(this.font, status, statusX, 11, statusColor, true);
-        String meta = "permission: " + safePermission() + "   model: " + safeModel();
+        String meta = I18n.get("kei.header.meta", permissionLabel(safePermission()), safeModel());
         graphics.drawString(this.font, meta, Math.max(80, statusX - this.font.width(meta) - 14), 11, COLOR_MUTED);
 
         renderSidebar(graphics);
@@ -172,8 +172,33 @@ public final class KeiScreen extends Screen {
         }
     }
 
+    private String localizedStatus() {
+        if (controller == null) {
+            return I18n.get("kei.status.thinking");
+        }
+        if (!controller.isRunning()) {
+            return I18n.get("kei.status.idle");
+        }
+        if (controller.isStopping()) {
+            return I18n.get("kei.status.stopping");
+        }
+        if (controller.pendingConfirmation() != null) {
+            return I18n.get("kei.status.confirmation");
+        }
+        String activity = controller.currentActivity();
+        if (activity != null && !activity.isBlank()) {
+            return I18n.get("kei.status.activity", activity);
+        }
+        return I18n.get("kei.status.thinking");
+    }
+
+    private static String permissionLabel(String permission) {
+        String key = "kei.permission." + permission;
+        return I18n.exists(key) ? I18n.get(key) : permission;
+    }
+
     private void renderSidebar(GuiGraphics graphics) {
-        graphics.drawString(this.font, "Sessions", 10, 38, COLOR_MUTED, true);
+        graphics.drawString(this.font, I18n.get("kei.sidebar.sessions"), 10, 38, COLOR_MUTED, true);
         sessionRows.clear();
         if (controller == null) {
             return;
@@ -190,7 +215,10 @@ public final class KeiScreen extends Screen {
                 graphics.fill(6, y, this.sidebarW - 6, y + ROW_H - 2, COLOR_SELECTED);
                 graphics.fill(6, y, 8, y + ROW_H - 2, COLOR_ACCENT);
             }
-            String title = session.title() == null ? "New Chat" : session.title();
+            String title = session.title() == null ? I18n.get("kei.chat.new_title") : session.title();
+            if (ChatSession.DEFAULT_TITLE.equals(title)) {
+                title = I18n.get("kei.chat.new_title");
+            }
             while (this.font.width(title) > this.sidebarW - 24 && title.length() > 1) {
                 title = title.substring(0, title.length() - 1);
             }
@@ -208,13 +236,13 @@ public final class KeiScreen extends Screen {
             String prefix;
             int color;
             if (SessionMessage.ROLE_USER.equals(message.role())) {
-                prefix = "You: ";
+                prefix = I18n.get("kei.chat.prefix.user");
                 color = COLOR_USER;
             } else if (SessionMessage.ROLE_ASSISTANT.equals(message.role())) {
-                prefix = "KEI: ";
+                prefix = I18n.get("kei.chat.prefix.assistant");
                 color = COLOR_ASSISTANT;
             } else {
-                prefix = "  · ";
+                prefix = I18n.get("kei.chat.prefix.tool");
                 color = COLOR_TOOL;
             }
             String text = prefix + (message.content() == null ? "" : message.content());
@@ -224,13 +252,13 @@ public final class KeiScreen extends Screen {
             lines.add(new ChatLine(null, color));
         }
         if (controller.isRunning()) {
-            String status = "  … " + controller.status();
+            String status = I18n.get("kei.chat.activity", localizedStatus());
             for (FormattedCharSequence sequence : this.font.split(Component.literal(status), Math.max(60, chatW - 20))) {
                 lines.add(new ChatLine(sequence, COLOR_ACCENT));
             }
         }
         if (lines.isEmpty()) {
-            String hint = "Ask KEI about your position, inventory, items, recipes, mods, settings or logs.";
+            String hint = I18n.get("kei.chat.empty_hint");
             for (FormattedCharSequence sequence : this.font.split(Component.literal(hint), Math.max(60, chatW - 20))) {
                 lines.add(new ChatLine(sequence, COLOR_MUTED));
             }
@@ -275,7 +303,7 @@ public final class KeiScreen extends Screen {
         graphics.fill(chatX, cardY + cardH - 1, chatX + chatW, cardY + cardH, COLOR_CARD_BORDER);
         graphics.fill(chatX, cardY, chatX + 1, cardY + cardH, COLOR_CARD_BORDER);
         graphics.fill(chatX + chatW - 1, cardY, chatX + chatW, cardY + cardH, COLOR_CARD_BORDER);
-        graphics.drawString(this.font, "Permission request: " + pending.toolName(), chatX + 10, cardY + 8,
+        graphics.drawString(this.font, I18n.get("kei.confirm.title", pending.toolName()), chatX + 10, cardY + 8,
                 COLOR_CARD_TITLE, true);
         String summary = pending.summary() == null ? "" : pending.summary();
         int maxSummaryWidth = Math.max(40, chatW - 24);
