@@ -20,7 +20,7 @@
 
 ### 目标
 
-1. 游戏内 `/kei` UI 可用：聊天、工具调用过程、权限确认、模型/设置入口、停止按钮。
+1. `KEI OS` 图形化前端可用：通过 `/kei` 命令或 `Shift+F8` 呼出；支持实时对话、查看和管理会话、工具调用过程、权限确认、模型/设置入口、停止按钮。
 2. agent 内置在模组中，直接对接 OpenAI 兼容 API（默认 DeepSeek），开箱即用。
 3. 读得到：玩家状态、世界/附近方块与实体、背包、当前 GUI、FTB Quests 任务与进度、物品/配方/标签/模组、日志、设置、截图。
 4. 做得到：玩家视角/移动/交互/挖掘/放置/合成/容器/聊天；接管模式可被玩家输入随时打断。
@@ -28,6 +28,8 @@
 6. 脚本能力：agent 可写、保存、运行、停止沙箱 JS 脚本，脚本只能调用白名单工具 API。
 7. 安全：三级权限、危险操作确认、审计日志、紧急停止、密钥不泄露、敏感路径隔离。
 8. 可扩展：工具注册表与 MCP tool schema 对齐，后续可暴露本地 MCP/HTTP。
+9. 网络搜索（可选，经用户允许）：本地知识不足且用户明确允许时执行网络搜索，结果带来源；默认关闭，外部内容视为不可信输入。
+10. 角色扮演 / 角色卡（后续实现）：支持角色卡或人格预设，具体形式在后续阶段设计。
 
 ### 非目标（当前阶段不做）
 
@@ -50,7 +52,7 @@
 - Minecraft 1.20.1，Forge 47.x，Java 17。
 - 首个验证环境：Linux + HMCL + Monifactory 1.20.1 Forge 47.4.28（单人）。
 - 模组需要与 220+ 模组的大型整合包共存：尽量少 Mixin、少侵入；优先 Forge 事件/API 与反射兜底。
-- UI 为客户端 Screen；`/kei` 用客户端命令注册（`RegisterClientCommandsEvent`），不依赖服务端注册命令。
+- UI 为客户端 Screen（名称 `KEI OS`）；`/kei` 用客户端命令注册（`RegisterClientCommandsEvent`），`Shift+F8` 用 Forge `KeyMapping`（`KeyModifier.SHIFT` + F8，`KeyConflictContext.IN_GAME`）；不依赖服务端注册命令。
 - 默认 LLM：DeepSeek（`https://api.deepseek.com`，`deepseek-flash`），兼容任意 OpenAI 格式端点（含本地 Ollama）。
 - API Key 明文保存在实例 `config/`（与现有模组一致），但必须避免被 agent 自己读取/打印。
 - 设计阶段只写文档，不写实现；实现从 `docs/HANDOFF.md` 开始。
@@ -85,14 +87,15 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
 (MCP-ready) 未来：127.0.0.1 本地 MCP/HTTP 出口，复用同一 Tool Registry 与权限
 ```
 
-### 5.1 UI（`/kei`）
+### 5.1 UI（`KEI OS`，`/kei` / `Shift+F8`）
 
-- 客户端 Screen 覆盖层；`/kei` 注册为客户端命令，输入后直接打开界面，不发送到服务端。
+- 客户端 Screen 覆盖层，名称 `KEI OS`；`/kei` 注册为客户端命令，`Shift+F8` 注册为 Forge `KeyMapping` 默认绑定（`KeyConflictContext.IN_GAME` + `KeyModifier.SHIFT` + F8）；两种方式都直接打开界面，不发送到服务端。
 - 组成：
-  - 聊天记录区（用户/助手/工具调用摘要，可折叠）
+  - 聊天记录区（实时显示用户/助手/工具调用摘要，可折叠）
   - 输入框（支持多行、Enter 发送、Shift+Enter 换行）
+  - 会话管理：新建、切换、重命名、删除会话；显示会话列表与当前会话标题；对话持久化到 `mykei/chats/`
   - 状态栏：模型、权限等级、是否接管中、token/请求状态
-  - 设置页：API 地址/Key/模型、权限等级、确认开关、主题
+  - 设置页：API 地址/Key/模型、权限等级、确认开关、网络搜索开关、主题
   - 权限确认卡片：工具名、参数 diff、允许一次/本次会话允许/拒绝
   - 停止按钮 / 紧急停止快捷键（实现时选未占用按键，如 `F9`）
 - **Agent 看不到自己的 UI**：
@@ -109,7 +112,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
 - 预算与保护：最大工具轮数、单次/会话 token 估算、工具结果截断、超时、取消令牌（`/kei stop`、UI 停止、接管被打断）。
 - 上下文策略：system prompt + 最近对话 + 必要摘要 + 按需工具结果；**不**一次性注入全部物品/任务/日志。
 - 配置：`config/mykei-client.toml`（`apiUrl`、`apiKey`、`model`、权限默认值、确认开关、快捷键、UI 主题等）；API Key 明文但仅存本地，日志/工具输出/错误信息统一脱敏。
-- 对话存储：按世界/全局保存在实例目录（如 `mykei/chats/`），可清空；不进入 git。
+- 会话与对话存储：支持多个会话（新建/切换/重命名/删除），按世界/全局保存在实例目录（如 `mykei/chats/`），可清空；不进入 git。切换会话时用该会话历史构建模型上下文。
 
 ### 5.3 Tool Registry
 
@@ -137,6 +140,7 @@ side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> resul
   - **模组**：模组列表、版本、modid、名称
   - **日志/配置**：按需读取，不常驻内存
 - 检索：支持中文与英文；**避免 AURA 式纯整串 `contains` 的弱点**：采用分词/二元组/子串混合 + 别名映射（物品中文名/英文名/ID），LLM 可先把问题改写为候选关键词再检索；结果返回精简片段 + ID + 来源。
+- 网络搜索（`web.search`，可选）：本地索引不足且用户明确允许时调用可配置搜索接口；默认关闭，权限卡片放行“一次/本次会话”；结果返回标题、URL、摘要与时间，内容一律视为不可信外部文本（防提示注入），不自动附带玩家隐私数据。
 - 不把索引全部发给模型；只发检索命中的少量条目。
 
 ### 5.5 设置与配置修改
@@ -187,11 +191,12 @@ side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> resul
 
 - 默认值（已确认）：首次启动 `observe`，玩家在 `/kei` 设置中切到 `play`；`operator` 需要显式开启并警告。
 - 写操作默认逐次确认（可切换“本次会话允许”）；`operator` 永远不默认自动批准。
+- 网络搜索默认关闭；虽为只读外部访问，仍须玩家显式允许（一次/本次会话）后才可发起。
 - 审计日志：`mykei/audit/YYYY-MM-DD.jsonl`，记录工具、参数摘要、权限、确认结果、耗时、错误。
 - 紧急停止：`/kei stop`、UI 停止按钮、快捷键（待定，避开整合包已占用键）、玩家任何真实输入打断接管。
 - 威胁模型：
-  - 游戏内聊天、告示牌、任务文本、模组名称等一律视为不可信输入，不能作为 system 指令；
-  - API Key 不出现在 tool result / 日志 / 错误信息；
+  - 游戏内聊天、告示牌、任务文本、模组名称、网络搜索结果与页面内容等一律视为不可信输入，不能作为 system 指令；
+  - API Key 与网络搜索密钥不出现在 tool result / 日志 / 错误信息；查询内容不自动包含玩家隐私数据；
   - 配置/设置工具限制在实例目录，路径规范化防穿越；
   - 后续 MCP 出口默认关闭，仅回环地址 + token，权限与内置 agent 一致。
 
@@ -237,6 +242,7 @@ Java 包名已确认为 `top.qwind.mykei`。
 6. **性能**：大型整合包下索引构建与 GUI 覆盖层不能卡顿；索引异步、分页、按需。
 7. **IP / 命名**：`my-KEI` 是对 Blue Archive Kei 的名字致敬；公开仓库不得使用官方素材，README 保留声明。
 8. **许可证**：已确认为 GPL-3.0。参考既有项目时注意 AURA 为 All Rights Reserved，不能复制其代码；Synapse/mc-blockpilot/PackMind 等为 MIT/Apache-2.0，与 GPL-3.0 不兼容，只能借鉴思路，不能复制代码。
+9. **快捷键冲突**：`Shift+F8` 需通过 Forge `KeyMapping` 带 `KeyModifier.SHIFT` 注册；Monifactory 中 F8 已分配给 AURA，需在实际实例中确认 `Shift+F8` 正常触发且不会误触 AURA。
 
 ## 8. 决策记录
 
@@ -246,6 +252,8 @@ Java 包名已确认为 `top.qwind.mykei`。
 | Java 包名 | `top.qwind.mykei` |
 | 许可证 | GPL-3.0（GPLv3，仓库提供 `LICENSE` 全文） |
 | 默认权限与写确认 | `observe`；写操作逐次确认 |
+| UI 名称 / 呼出方式 | `KEI OS`；`/kei` 客户端命令或 `Shift+F8` |
+| 产品特性（README） | 全知（含用户允许时的网络搜索）、全能（待实现）、角色扮演/角色卡（待实现） |
 | 形态 | 游戏内自带 UI（玩家侧；agent 看不到该 UI） |
 | 架构路线 | C：模组内完整 agent 循环 + MCP-ready 工具层 |
 | 平台 | Minecraft 1.20.1 Forge 47.x，Java 17；首个目标 Monifactory |

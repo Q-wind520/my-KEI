@@ -7,14 +7,14 @@
 - 用 Forge MDK 1.20.1（Forge 47.4.28，Java 17）建立 Gradle 工程
 - `modId = mykei`，显示名 `my-KEI`，包名 `top.qwind.mykei`，许可证 GPL-3.0（添加 `LICENSE`）
 - `config/mykei-client.toml`（apiUrl / apiKey / model / 权限默认值 / 确认开关）
-- 注册客户端命令 `/kei`，打开一个空白的 `KeiScreen`
+- 注册客户端命令 `/kei` 与 `Shift+F8` 快捷键，打开一个空白的 `KeiScreen`（`KEI OS` 前端，标题 `KEI OS`）
 - 验证：在 Monifactory 实例中 `runClient` / 实际启动，不崩溃、不影响 220+ 模组加载
 
-**验收**：游戏内输入 `/kei` 能打开/关闭空白界面，日志无错误。
+**验收**：游戏内输入 `/kei` 或按 `Shift+F8` 都能打开/关闭空白 `KEI OS` 界面，日志无错误，未误触 AURA 的 F8。
 
-## M1 — UI + Agent 循环（最小可用）
+## M1 — KEI OS UI + Agent 循环（最小可用）
 
-- `/kei` 覆盖层：聊天记录、输入框、发送/停止、设置页、状态栏
+- `/kei` / `Shift+F8` 呼出的 `KEI OS` 覆盖层：实时聊天记录、输入框、发送/停止、设置页、状态栏、会话管理（新建/切换/重命名/删除会话）
 - OpenAI 兼容客户端（DeepSeek 默认），支持 tool calls 与流式；网络异步、不阻塞游戏线程
 - Tool Registry 骨架：schema、权限字段、执行线程调度、结果截断、审计日志
 - 最小工具：`game.state`、`player.state`、`player.inventory`、`settings.get`
@@ -28,6 +28,7 @@
 - 异步索引：物品（ID/中文名/英文名/tooltip/标签/模组）、模组列表、配方、FTB Quests 章节/任务/进度
 - 检索：中英文分词/子串/别名混合；返回精简片段 + ID，支持分页
 - 工具：`world.scan`（预算/半径）、`gui.screen`、`screen.screenshot`、`quests.search/list/progress`、`items.search/info`、`recipes.lookup/usage/craftable`、`mods.list`、`logs.tail/search`、`config.read`
+- `web.search`（可选）：本地知识不足且用户显式允许才联网搜索，结果带来源/时间；默认关闭，外部内容不可信
 - 集成验证：EMI / JEI / GTCEu / KubeJS 配方来源；FTB Quests API 或 SNBT 解析
 - 重点测试中文提问（“钢怎么获得”“青铜锅炉怎么做”“这个任务要什么”）
 
@@ -66,6 +67,7 @@
 - 本地 MCP/HTTP 出口（默认关闭，127.0.0.1 + token，复用 Tool Registry 与权限）
 - 服务端 companion（多人服务器工具/权限校验）
 - 更完善的配方/任务集成（EMI、GTCEu、KubeJS）、记忆/摘要、更多模型
+- 角色扮演 / 角色卡（README 规划，待实现，具体形式后续设计）
 - 打包发布、许可证、README 使用文档
 
 ## 非目标清单（防止范围膨胀）

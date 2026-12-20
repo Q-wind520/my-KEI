@@ -12,6 +12,8 @@
 | 许可证 | GPL-3.0（`LICENSE` 使用 GPLv3 全文，M0 添加） |
 | 游戏内指令 | `/kei`（客户端命令，打开玩家侧 UI） |
 | UI 形态 | 游戏内自带 Screen 覆盖层；**agent 看不到自己的 UI**（不进入上下文，截图需排除） |
+| UI 名称 / 呼出方式 | `KEI OS`；`/kei` 客户端命令或 `Shift+F8`（Forge `KeyMapping`：`KeyModifier.SHIFT` + F8，`KeyConflictContext.IN_GAME`；需验证与 AURA 的 F8 不冲突） |
+| 产品特性（README，用户本人维护） | 全知（含用户允许时的网络搜索）、全能（待实现）、角色扮演/角色卡（待实现） |
 | 架构路线 | C：模组内完整 agent 循环 + 统一 Tool Registry + MCP-ready 出口（MCP 本身后续阶段再做） |
 | 平台 | Minecraft 1.20.1，Forge 47.x，Java 17 |
 | 首个目标 | Monifactory（1.20.1 Forge 47.4.28，单人） |
@@ -34,13 +36,15 @@
 2. **许可证**：GPL-3.0（`LICENSE` 使用 GPLv3 全文，M0 添加；不得复制 ARR / MIT / Apache 项目代码）
 3. **默认权限**：`observe`
 4. **写操作确认**：逐次确认（后续可切换“本次会话允许”，`operator` 永不默认自动批准）
+5. **产品说明来源**：`README.md` 由用户本人撰写，是产品愿景与特性的权威来源（`KEI OS`、`/kei` 或 `Shift+F8`、实时对话与会话管理、允许时网络搜索、全能/角色扮演待实现）；不要覆盖，改动前先问用户。
 
 ## 仍待对应阶段决定
 
 1. **脚本引擎（M5）**：确认 Rhino；若需要现代 ES 特性再评估 GraalJS。
-2. **UI 风格（M1）**：极简深色 / Blue Archive 风格灵感（不使用官方素材）/ 其它？
+2. **UI 风格（M1）**：`KEI OS` 极简深色 / Blue Archive 风格灵感（不使用官方素材）/ 其它？
 3. **配方接入（M2）**：Monifactory 使用 EMI + GTCEu Modern；需要验证 EMI API / GTCEu recipe API / KubeJS 数据中哪条最稳。
 4. **紧急停止快捷键（M3）**：避开整合包已占用键（G、J、K、N、M、B、V、R、F8 等已被占用；实现前检查 `options.txt`）。
+5. **角色卡/角色扮演（M6）**：具体形式（角色卡格式、人格预设等）到 M6 前再定；不使用 Blue Archive 官方素材。
 
 ## 环境信息（本机）
 
@@ -52,7 +56,7 @@
   - 任务书已被本地汉化为简体中文（`config/ftbquests/quests/chapters/*.snbt`），可用于任务检索测试
 - 启动器：HMCL（`/home/qwind/Applications/HMCL-3.16.4.sh`，桌面入口 `~/.local/share/applications/hmcl.desktop`）
 - 输入法：fcitx5，已清空 `AltTriggerKeys` 的 `Shift_L`，避免游戏内 Shift 下蹲触发输入法
-- 参考用的游戏内助手：AURA 已安装在 `mods/aiassistant-forge-1.20.1-1.1.0.jar`，配置文件 `config/aiassistant-client.toml` 里有用户的 DeepSeek API Key（**不要把 Key 复制到仓库、日志或测试夹具中；测试 `my-KEI` 时建议暂时移除/禁用 AURA 或使用独立配置**）
+- 参考用的游戏内助手：AURA 已安装在 `mods/aiassistant-forge-1.20.1-1.1.0.jar`，配置文件 `config/aiassistant-client.toml` 里有用户的 DeepSeek API Key（**不要把 Key 复制到仓库、日志或测试夹具中；测试 `my-KEI` 时建议暂时移除/禁用 AURA 或使用独立配置**）；`options.txt` 中 AURA 占用 F8，M0 冒烟验证需确认 `Shift+F8` 不会误触 AURA
 - 用户机器上有本地 Ollama（`qwen35-4b:latest`、`phi4-mini:latest`，`http://127.0.0.1:11434`），但 4B 模型质量/速度一般，测试可选用。
 
 ## 下一次会话的起步清单
@@ -77,5 +81,6 @@
 ## 规划会话（2026-12-20 后续）
 
 - 确认最终决策：Java 包名 `top.qwind.mykei`、许可证 GPL-3.0、默认权限 `observe`、写操作逐次确认。
+- 用户更新 `README.md`（用户本人撰写）：新增 `KEI OS`、`/kei` 或 `Shift+F8`、实时对话与会话管理、允许时网络搜索、全能/角色扮演待实现；设计/路线图/M0 计划已同步这些内容，README 本身未改动。
 - 更新 `docs/DESIGN.md`、`docs/ROADMAP.md`、`docs/HANDOFF.md`，并编写 M0 实施计划 `docs/superpowers/plans/2026-12-20-m0-scaffold.md`。
 - 仍未写任何实现代码或构建文件；尚未创建 GitHub 远程仓库（如需要请用户确认后 `gh repo create Q-wind520/my-KEI ...` 并推送）。
