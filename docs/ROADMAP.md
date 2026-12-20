@@ -1,0 +1,76 @@
+# my-KEI 路线图
+
+> 当前处于 **设计阶段**，以下阶段尚未开始。每个阶段完成后应更新 README 的状态与 `docs/HANDOFF.md`。
+
+## M0 — 项目脚手架
+
+- 用 Forge MDK 1.20.1（Forge 47.4.x，Java 17）建立 Gradle 工程
+- `modId = mykei`，显示名 `my-KEI`，包名待定（建议 `dev.qwind.mykei` 或 `io.github.qwind520.mykei`）
+- `config/mykei-client.toml`（apiUrl / apiKey / model / 权限默认值 / 确认开关）
+- 注册客户端命令 `/kei`，打开一个空白的 `KeiScreen`
+- 验证：在 Monifactory 实例中 `runClient` / 实际启动，不崩溃、不影响 220+ 模组加载
+
+**验收**：游戏内输入 `/kei` 能打开/关闭空白界面，日志无错误。
+
+## M1 — UI + Agent 循环（最小可用）
+
+- `/kei` 覆盖层：聊天记录、输入框、发送/停止、设置页、状态栏
+- OpenAI 兼容客户端（DeepSeek 默认），支持 tool calls 与流式；网络异步、不阻塞游戏线程
+- Tool Registry 骨架：schema、权限字段、执行线程调度、结果截断、审计日志
+- 最小工具：`game.state`、`player.state`、`player.inventory`、`settings.get`
+- 权限确认 UI 与 `observe/play/operator` 骨架；`/kei stop`
+- 截图/UI 隔离：`gui.screen` 屏蔽 `KeiScreen`，`screen.screenshot` 排除 `/kei` 覆盖层
+
+**验收**：在 Monifactory 里用 `/kei` 问“我现在在哪/背包里有什么/现在多少级”，agent 能调用工具给出真实答案；停止按钮可用。
+
+## M2 — 知识索引与只读工具
+
+- 异步索引：物品（ID/中文名/英文名/tooltip/标签/模组）、模组列表、配方、FTB Quests 章节/任务/进度
+- 检索：中英文分词/子串/别名混合；返回精简片段 + ID，支持分页
+- 工具：`world.scan`（预算/半径）、`gui.screen`、`screen.screenshot`、`quests.search/list/progress`、`items.search/info`、`recipes.lookup/usage/craftable`、`mods.list`、`logs.tail/search`、`config.read`
+- 集成验证：EMI / JEI / GTCEu / KubeJS 配方来源；FTB Quests API 或 SNBT 解析
+- 重点测试中文提问（“钢怎么获得”“青铜锅炉怎么做”“这个任务要什么”）
+
+**验收**：agent 对 Monifactory 的任务、物品、配方问题能基于真实数据回答；不把全量索引发给模型；单次问答延迟可接受。
+
+## M3 — 玩家动作与接管模式
+
+- 工具：`player.look/move/use/attack/select_hotbar`、`block.mine/place`、`inventory.craft`、`container.open/take/put`、`chat.send`
+- 接管模式：HUD 指示、动作调度、玩家真实键鼠/`Esc` 立即打断
+- 玩家动作优先模拟输入/受原版约束；`operator` 命令工具单独列出
+- 审计日志覆盖所有 mutating 工具
+
+**验收**：可以让 agent 完成“走到某处 / 挖几块 / 合成一组物品 / 打开箱子拿东西”等小任务；任何时刻玩家动一下就能夺回控制。
+
+## M4 — 设置与配置修改
+
+- 工具：`settings.set`、`config.write`、`settings.rollback`
+- 游戏选项通过 `Options` API 修改并保存；Forge 配置优先 API/文件兜底
+- 流程：读取 → diff → 备份 → 确认 → 应用 → 验证 → 失败回滚
+- 敏感键脱敏（API Key 等）；`mykei-client.toml` 密钥不可被读取/打印
+
+**验收**：能安全修改视距/音量/画质或一个模组配置项，并成功回滚；agent 不会泄露 API Key。
+
+## M5 — 脚本沙箱
+
+- 引入 Rhino，ClassShutter 全拒绝，屏蔽 Java/文件/网络/反射/线程
+- 注入 `kei.call(tool, args)` / `kei.log` / `kei.sleep(ticks)` 等白名单 API
+- 工具：`script.write`、`script.run`、`script.stop`、`script.list`
+- 调度：跨 tick 协作式执行、超时、工具调用次数上限、输出上限、取消
+- 安全测试：逃逸用例、死循环、超时、权限越权（脚本不能绕过 operator 限制）
+
+**验收**：agent 能自己写一个“挖 10 块铁矿石并汇报”的小脚本、运行、看结果并修正；脚本无法访问 Java/文件/网络。
+
+## M6 — 扩展（后续）
+
+- 本地 MCP/HTTP 出口（默认关闭，127.0.0.1 + token，复用 Tool Registry 与权限）
+- 服务端 companion（多人服务器工具/权限校验）
+- 更完善的配方/任务集成（EMI、GTCEu、KubeJS）、记忆/摘要、更多模型
+- 打包发布、许可证、README 使用文档
+
+## 非目标清单（防止范围膨胀）
+
+- 不做通用脚本 IDE / 完整编程语言
+- 不做云端中转、不内置免费 Key
+- 不在第一版做多版本/多加载器
+- 不做绕过服务器权限的隐蔽功能

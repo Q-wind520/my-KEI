@@ -1,0 +1,68 @@
+# 交接：下一次实现会话从这里开始
+
+本仓库目前处于 **设计阶段（v0.0.0）**，没有任何实现代码或构建脚本。本文件给下一次实现会话（新的 agent 会话）提供上下文与起步清单。
+
+## 已确定的决策
+
+| 项目 | 决策 |
+| --- | --- |
+| 项目名 / 显示名 | `my-KEI` |
+| 模组 ID | `mykei` |
+| 游戏内指令 | `/kei`（客户端命令，打开玩家侧 UI） |
+| UI 形态 | 游戏内自带 Screen 覆盖层；**agent 看不到自己的 UI**（不进入上下文，截图需排除） |
+| 架构路线 | C：模组内完整 agent 循环 + 统一 Tool Registry + MCP-ready 出口（MCP 本身后续阶段再做） |
+| 平台 | Minecraft 1.20.1，Forge 47.x，Java 17 |
+| 首个目标 | Monifactory（1.20.1 Forge 47.4.28，单人） |
+| 默认 LLM | DeepSeek（OpenAI 兼容，`https://api.deepseek.com`，`deepseek-flash`），可换其他兼容端点/Ollama |
+| 权限 | `observe` / `play` / `operator` + 写操作确认 + 审计日志 + 备份回滚 |
+| 脚本 | Rhino 沙箱 JS，只允许白名单工具 API；无 Java/文件/网络/反射 |
+| 设置修改 | 游戏选项 + Forge 模组配置；读取→diff→备份→确认→应用→验证→回滚 |
+| 当前阶段 | 只写文档，**不实现** |
+
+## 必读文档
+
+1. `README.md` — 项目定位与能力概览
+2. `docs/DESIGN.md` — 完整设计（架构、工具层、权限、脚本、设置、风险、决策记录）
+3. `docs/ROADMAP.md` — M0–M6 阶段与验收标准
+4. `docs/PRIOR_ART.md` — 现有模组调研与借鉴点（避免重复踩坑）
+
+## 开始实现前的待确认项（优先问用户，或在首个 PR 中明确）
+
+1. **Java 包名**：`dev.qwind.mykei` 还是 `io.github.qwind520.mykei`（或其它）？
+2. **许可证**：MIT / LGPL-3.0 / 其它？（公开仓库前必须确定；注意 `my-KEI` 是 Blue Archive Kei 的名字致敬，不用官方素材）
+3. **权限默认值**：首次启动默认 `observe` 还是 `play`？写操作是否默认逐次确认？
+4. **脚本引擎**：确认 Rhino；若需要现代 ES 特性再评估 GraalJS。
+5. **UI 风格**：极简深色 / Blue Archive 风格灵感（不使用官方素材）/ 其它？
+6. **配方接入**：Monifactory 使用 EMI + GTCEu Modern；需要验证 EMI API / GTCEu recipe API / KubeJS 数据中哪条最稳。
+7. **紧急停止快捷键**：避开整合包已占用键（G、J、K、N、M、B、V、R、F8 等已被占用；实现前检查 `options.txt`）。
+
+## 环境信息（本机）
+
+- 项目目录：`/home/qwind/Projects/my-KEI`（本地 git 仓库，默认分支 `main`，尚未关联 GitHub 远程）
+- 目标整合包实例：`/home/qwind/.minecraft/versions/Monifactory`
+  - Minecraft 1.20.1，Forge 47.4.28，Java 17（`/usr/lib/jvm/zulu-17.0.20.1-jdk/bin/java`）
+  - 220+ 模组（Monifactory Beta 0.14.1），含 FTB Quests、EMI、KubeJS、CurseForge 模组等
+  - 任务书已被本地汉化为简体中文（`config/ftbquests/quests/chapters/*.snbt`），可用于任务检索测试
+- 启动器：HMCL（`/home/qwind/Applications/HMCL-3.16.4.sh`，桌面入口 `~/.local/share/applications/hmcl.desktop`）
+- 输入法：fcitx5，已清空 `AltTriggerKeys` 的 `Shift_L`，避免游戏内 Shift 下蹲触发输入法
+- 参考用的游戏内助手：AURA 已安装在 `mods/aiassistant-forge-1.20.1-1.1.0.jar`，配置文件 `config/aiassistant-client.toml` 里有用户的 DeepSeek API Key（**不要把 Key 复制到仓库、日志或测试夹具中；测试 `my-KEI` 时建议暂时移除/禁用 AURA 或使用独立配置**）
+- 用户机器上有本地 Ollama（`qwen35-4b:latest`、`phi4-mini:latest`，`http://127.0.0.1:11434`），但 4B 模型质量/速度一般，测试可选用。
+
+## 下一次会话的起步清单
+
+1. 阅读上述四份文档；向用户确认“待确认项”里会改变架构/发布的事项（至少包名、许可证、权限默认值）。
+2. 按 `docs/ROADMAP.md` 从 **M0** 开始：
+   - 用 Forge MDK 1.20.1-47.x 建 Gradle 工程（Java 17），`modId=mykei`
+   - 注册 `/kei` 客户端命令 + 空白 `KeiScreen`
+   - 配置 `config/mykei-client.toml` 与脱敏工具
+   - 验证在 Monifactory 实例可启动、不崩溃
+3. 再按 M1→M2→… 推进；每阶段完成更新 README 状态、ROADMAP 勾选与 HANDOFF。
+4. 实现时遵循既有工程习惯：先写测试/验收脚本（工具 schema、权限、脚本沙箱、SNBT 解析等可单测；游戏交互可用 Forge GameTest 或手动验收清单），保持提交小步清晰。
+5. 不要在实现阶段重新纠结命名（已定 `my-KEI` / `mykei` / `/kei`）。
+
+## 本次会话（2026-12-20）做过的事
+
+- 与用户完成了命名与方向讨论：`my-KEI`（Blue Archive Kei 致敬）、`/kei`、游戏内 UI、agent 看不到自己的 UI。
+- 调研了 AURA、mcAI、Allay Guide、MineSystem、Synapse、mc-blockpilot、PackMind、MCPMCP、NeuroBridge、Allay、MineDeck 等方案（详见 `docs/PRIOR_ART.md`）。
+- 在 `~/Projects/my-KEI` 初始化本地 git 仓库并写入 README / 设计 / 路线图 / 调研 / 交接文档。
+- **没有写任何实现代码或构建文件**；没有创建 GitHub 远程仓库（如需要请用户确认后 `gh repo create Q-wind520/my-KEI ...` 并推送）。

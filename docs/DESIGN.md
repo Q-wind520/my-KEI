@@ -1,0 +1,252 @@
+# my-KEI 设计文档
+
+- 状态：设计基线（v0.0.0，尚未实现）
+- 日期：2026-12-20
+- 项目名：`my-KEI`（显示名），模组 ID：`mykei`，游戏内指令：`/kei`
+
+## 1. 意图与动机
+
+在 Minecraft 里，玩家经常遇到“不想翻教程、只想问一句”的小问题，以及“帮我重复做这件事”的机械劳动。现有的游戏内 LLM 模组（AURA、mcAI 等）大多只是聊天覆盖层：只能看到玩家手动贴进去的文字或截图，不会主动读取任务书、背包、设置，也不能执行操作。
+
+`my-KEI` 的目标是做一个**游戏内常驻的 agent 宿主**：
+
+- 玩家用 `/kei` 打开玩家侧 UI，提问或下达任务；
+- agent 通过统一工具层按需读取游戏中的真实数据（世界、玩家、任务、配方、日志、GUI、设置、截图）；
+- agent 可以替玩家执行动作（像接管身体一样操作角色）、修改设置、编写并运行沙箱脚本；
+- 所有写操作受权限分级、确认、审计与回滚保护；
+- 整体架构保留 MCP-ready 出口，未来可让外部 agent 使用同一套工具。
+
+## 2. 目标 / 非目标 / 反目标
+
+### 目标
+
+1. 游戏内 `/kei` UI 可用：聊天、工具调用过程、权限确认、模型/设置入口、停止按钮。
+2. agent 内置在模组中，直接对接 OpenAI 兼容 API（默认 DeepSeek），开箱即用。
+3. 读得到：玩家状态、世界/附近方块与实体、背包、当前 GUI、FTB Quests 任务与进度、物品/配方/标签/模组、日志、设置、截图。
+4. 做得到：玩家视角/移动/交互/挖掘/放置/合成/容器/聊天；接管模式可被玩家输入随时打断。
+5. 改得了：读取和修改游戏选项与 Forge 模组配置，写前备份、diff、确认、可回滚。
+6. 脚本能力：agent 可写、保存、运行、停止沙箱 JS 脚本，脚本只能调用白名单工具 API。
+7. 安全：三级权限、危险操作确认、审计日志、紧急停止、密钥不泄露、敏感路径隔离。
+8. 可扩展：工具注册表与 MCP tool schema 对齐，后续可暴露本地 MCP/HTTP。
+
+### 非目标（当前阶段不做）
+
+- 不做多人服务器管理/开服工具。
+- 不内置任何 API Key 或免费模型中转服务。
+- 不绕过服务器规则或提供隐蔽作弊；多人场景需要服务端 companion 与明确权限。
+- 不做完整通用编程 IDE；脚本只是工具编排层。
+- 不在第一版支持 Forge 1.20.1 以外的加载器/版本（架构上不写死，但先聚焦 1.20.1 Forge）。
+
+### 反目标（即使能工作也算失败）
+
+- agent 把自己的 `/kei` UI 或聊天记录当成游戏世界状态/截图内容。
+- 把全部物品/任务/日志无差别塞进上下文，导致高费用、高延迟、严重幻觉。
+- 未经确认就修改配置、执行命令、破坏方块或接管玩家。
+- API Key 出现在日志、聊天、工具结果或导出的脚本里。
+- 依赖闭源模组代码或未授权素材（如 Blue Archive 官方美术）。
+
+## 3. 约束
+
+- Minecraft 1.20.1，Forge 47.x，Java 17。
+- 首个验证环境：Linux + HMCL + Monifactory 1.20.1 Forge 47.4.28（单人）。
+- 模组需要与 220+ 模组的大型整合包共存：尽量少 Mixin、少侵入；优先 Forge 事件/API 与反射兜底。
+- UI 为客户端 Screen；`/kei` 用客户端命令注册（`RegisterClientCommandsEvent`），不依赖服务端注册命令。
+- 默认 LLM：DeepSeek（`https://api.deepseek.com`，`deepseek-flash`），兼容任意 OpenAI 格式端点（含本地 Ollama）。
+- API Key 明文保存在实例 `config/`（与现有模组一致），但必须避免被 agent 自己读取/打印。
+- 设计阶段只写文档，不写实现；实现从 `docs/HANDOFF.md` 开始。
+
+## 4. 方案选择
+
+| 方案 | 描述 | 结论 |
+| --- | --- | --- |
+| A. 纯模组内 Agent | LLM 客户端、tool-calling 循环、UI、工具、脚本引擎全部内置 | 可行，但后续接外部 agent 需要再改 |
+| B. 薄模组 + 外部 Agent（MCP/HTTP） | 模组只暴露状态/工具，外部 OpenCode/Claude 推理和写脚本 | 最快但不够开箱即用，玩家要开两套 |
+| **C. 混合（采用）** | 模组内自带完整 agent 循环与 `/kei` UI；工具层统一抽象并按 MCP-ready 设计，后续可暴露本地 MCP/HTTP | **选定** |
+
+选择 C 的原因：用户明确要游戏内自带 UI，同时希望未来具备“真正 agent”的扩展性。统一 Tool 抽象先服务内置 agent，之后序列化成 MCP tools 的成本很低。
+
+## 5. 总体架构
+
+```text
+/kei UI (client Screen)
+        │  用户消息 / 确认 / 停止
+        ▼
+Agent Runtime (tool-calling loop, context builder, memory, budgets)
+        │  tool_call / tool_result
+        ▼
+Tool Registry (schema, permission, side, mutating flag, audit, truncation)
+   ├── Client Tools      : GUI / 设置 / 输入 / 截图 / 当前界面
+   ├── Server Tools      : 玩家 / 世界 / 背包 / 任务 / 配方 / 命令
+   ├── Knowledge Index   : 物品 / 配方 / 任务 / 模组 / 配置 检索
+   ├── Settings Tools    : options.txt / Forge config，备份 + 回滚
+   └── Script Engine     : Rhino 沙箱 JS → 仅可调用白名单工具
+        │
+        ▼
+(MCP-ready) 未来：127.0.0.1 本地 MCP/HTTP 出口，复用同一 Tool Registry 与权限
+```
+
+### 5.1 UI（`/kei`）
+
+- 客户端 Screen 覆盖层；`/kei` 注册为客户端命令，输入后直接打开界面，不发送到服务端。
+- 组成：
+  - 聊天记录区（用户/助手/工具调用摘要，可折叠）
+  - 输入框（支持多行、Enter 发送、Shift+Enter 换行）
+  - 状态栏：模型、权限等级、是否接管中、token/请求状态
+  - 设置页：API 地址/Key/模型、权限等级、确认开关、主题
+  - 权限确认卡片：工具名、参数 diff、允许一次/本次会话允许/拒绝
+  - 停止按钮 / 紧急停止快捷键（实现时选未占用按键，如 `F9`）
+- **Agent 看不到自己的 UI**：
+  - 工具 `gui.screen` 遇到 `KeiScreen` 时返回“不可读取自身 UI”；
+  - `screen.screenshot` 在捕获帧前隐藏 `/kei` 覆盖层，或直接从主帧缓冲捕获不含 Screen 的画面；
+  - agent 上下文不包含 `/kei` 聊天记录作为“游戏状态”，仅保留对话本身。
+- 接管模式：屏幕边缘显示明显指示；玩家按下移动/鼠标/`Esc` 立即停止接管并交还控制。
+
+### 5.2 Agent Runtime
+
+- 使用 Java 17 `java.net.http.HttpClient` 异步调用 OpenAI 兼容 `/chat/completions`（支持流式与 tool calls）。
+- 默认配置：`apiUrl = https://api.deepseek.com`，`model = deepseek-flash`；可在设置/配置改为 `deepseek-v4-pro`、Ollama（`http://127.0.0.1:11434/v1`）或其他兼容端点。
+- 循环：用户消息 → LLM（带 tools schema）→ 执行 tool calls（可能需要权限确认）→ 回传 tool results → 直到最终回答或达到预算上限。
+- 预算与保护：最大工具轮数、单次/会话 token 估算、工具结果截断、超时、取消令牌（`/kei stop`、UI 停止、接管被打断）。
+- 上下文策略：system prompt + 最近对话 + 必要摘要 + 按需工具结果；**不**一次性注入全部物品/任务/日志。
+- 配置：`config/mykei-client.toml`（`apiUrl`、`apiKey`、`model`、权限默认值、确认开关、快捷键、UI 主题等）；API Key 明文但仅存本地，日志/工具输出/错误信息统一脱敏。
+- 对话存储：按世界/全局保存在实例目录（如 `mykei/chats/`），可清空；不进入 git。
+
+### 5.3 Tool Registry
+
+每个工具声明：
+
+```text
+name, description, inputSchema (JSON Schema), permission (observe/play/operator),
+side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> result
+```
+
+- 统一 JSON 结果封装：`{ok, data, error, truncated, nextCursor}`；大结果分页/截断。
+- 写操作（`mutating=true`）走权限检查 + 确认策略 + 审计日志（JSONL：时间、工具、参数摘要、结果摘要、是否用户确认）。
+- 工具执行线程：
+  - 客户端状态/输入：客户端主线程（`Minecraft.getInstance().execute`）
+  - 服务端世界/玩家/命令：服务端线程（`MinecraftServer.execute`）
+  - 网络/脚本调度：异步执行器，通过 `CompletableFuture` 汇合
+- 初始工具集规划见 `docs/ROADMAP.md` M1–M5；工具名与参数在实现时以 schema 为准。
+
+### 5.4 知识索引（按需检索）
+
+- 启动/进入世界后异步构建，带进度与失败降级：
+  - **物品**：注册表 ID、本地化名（含中文）、tooltip、标签、所属模组
+  - **配方**：原版 `RecipeManager` 起步；EMI / JEI / 模组自定义配方（GregTech）接入作为 M2 重点验证项
+  - **任务**：解析 `config/ftbquests/quests` 的章节/任务标题/描述/依赖/奖励；进度优先走 FTB Quests API，缺失时降级读文件
+  - **模组**：模组列表、版本、modid、名称
+  - **日志/配置**：按需读取，不常驻内存
+- 检索：支持中文与英文；**避免 AURA 式纯整串 `contains` 的弱点**：采用分词/二元组/子串混合 + 别名映射（物品中文名/英文名/ID），LLM 可先把问题改写为候选关键词再检索；结果返回精简片段 + ID + 来源。
+- 不把索引全部发给模型；只发检索命中的少量条目。
+
+### 5.5 设置与配置修改
+
+- 读取/修改：
+  - 游戏选项：通过 Minecraft `Options` 对象（视距、FOV、音量、画质、按键、资源包、语言等）并保存 `options.txt`
+  - Forge 模组配置：`config/*.toml` / 通用配置值（优先 Forge config API，读文件兜底）
+- 安全流程（写操作）：
+  1. 读取当前值 → 展示目标键、旧值、新值、生效条件（立即/重进世界/重启游戏）
+  2. 备份到 `mykei/backups/<timestamp>/`（记录原文件路径）
+  3. 用户确认（按权限/确认设置）
+  4. 应用并验证；失败自动回滚
+  5. 提供 `settings.rollback` 工具恢复备份
+- 保护名单：`mykei-client.toml` 的 API Key、其他模组密钥字段、`mykei/backups` 不可被脚本直接写；agent 读取配置时对敏感键脱敏。
+
+### 5.6 脚本引擎
+
+- 采用 **Rhino**（轻量、Java 17 可用、易于做 ClassShutter 沙箱）；如后续需要现代 ES 特性再评估 GraalJS。
+- 沙箱规则：
+  - 禁止 Java 互操作：`ClassShutter` 全拒绝，移除/屏蔽 `Packages`、`java`、`javax`、`org`、`net`、`com`、`JavaAdapter`、`load` 等
+  - 无文件、网络、反射、进程、线程 API
+  - 仅注入 `kei` 对象（`kei.call(tool, args)`、`kei.log(...)`、`kei.sleep(ticks)` 等白名单能力）
+  - 所有工具调用仍走 Tool Registry 的权限检查与确认；脚本不能绕过 `operator` 权限
+- 生命周期：
+  - `script.write(name, source)`（operator 权限）保存到 `mykei/scripts/<name>.js`（仅实例目录内，名字白名单校验）
+  - `script.run(name, args)` 在受控调度器中执行，跨 tick 协作式推进，不阻塞客户端/服务端线程
+  - 限制：最大运行时间、最大工具调用数、最大输出/日志、可取消（UI 停止/`/kei stop`/玩家打断接管）
+  - 结果回传：返回值、日志、工具调用轨迹、错误堆栈（脱敏）
+- agent 可以先写小脚本测试、观察结果、修改后再运行；脚本是工具编排而不是任意 Java 执行。
+
+### 5.7 接管模式（Takeover）
+
+- 由工具或 UI 按钮启动；状态显示在 `/kei` 与 HUD 上。
+- 动作实现优先级：
+  1. 玩家输入模拟（KeyMapping/鼠标）——最接近真人、受原版限制；
+  2. 服务端玩家动作/交互（在单人 integrated server 或服务端 companion 中校验距离、朝向、冷却）；
+  3. 仅 operator 权限可用的命令（如 `/tp`、`/give`）。
+- 玩家真实键鼠输入、`Esc`、`/kei stop`、工具超时都会立即取消接管并释放按键。
+- 重复工作（挖一条矿脉、整理背包、铺线、合成一批物品等）应由脚本 + 工具组合完成，每步可审计、可中断。
+
+### 5.8 权限与安全模型
+
+| 等级 | 能力 |
+| --- | --- |
+| `observe` | 只读：状态、背包、世界扫描、任务、配方、日志、GUI、截图、设置/配置读取 |
+| `play` | observe + 普通玩家动作：移动、交互、挖掘、放置、合成、容器、聊天、接管 |
+| `operator` | play + Minecraft 命令、设置/配置写入、脚本写入与运行、回滚 |
+
+- 默认建议：首次启动 `observe`，玩家在 `/kei` 设置中切到 `play`；`operator` 需要显式开启并警告。
+- 写操作默认需确认（可切换“本次会话允许”）；`operator` 永远不默认自动批准。
+- 审计日志：`mykei/audit/YYYY-MM-DD.jsonl`，记录工具、参数摘要、权限、确认结果、耗时、错误。
+- 紧急停止：`/kei stop`、UI 停止按钮、快捷键（待定，避开整合包已占用键）、玩家任何真实输入打断接管。
+- 威胁模型：
+  - 游戏内聊天、告示牌、任务文本、模组名称等一律视为不可信输入，不能作为 system 指令；
+  - API Key 不出现在 tool result / 日志 / 错误信息；
+  - 配置/设置工具限制在实例目录，路径规范化防穿越；
+  - 后续 MCP 出口默认关闭，仅回环地址 + token，权限与内置 agent 一致。
+
+### 5.9 MCP-ready（后续阶段）
+
+- Tool Registry 的 `name/description/inputSchema/permission` 可直接导出 MCP tool 定义；
+- 后续提供本地 HTTP/MCP（`127.0.0.1`，token 认证，默认关闭），复用同一执行与权限层；
+- 外部 agent（OpenCode / Claude Code / Codex）连接后获得与内置 agent 相同的工具与权限边界。
+
+### 5.10 多人 / 服务端（后续阶段）
+
+- 第一版只保证单人（integrated server）。
+- 后续拆分为客户端 UI/agent + 服务端 companion：服务端工具（世界、任务、服务端命令、服务端配置）由服务端模组执行并校验权限；客户端工具留在客户端。
+
+## 6. 计划的项目结构
+
+```text
+my-KEI/
+├── build.gradle / gradle.properties / settings.gradle
+├── src/main/java/<package>/
+│   ├── MyKeiMod.java            # 模组入口、事件注册、配置
+│   ├── config/                  # ForgeConfigSpec、密钥脱敏
+│   ├── agent/                   # LLM 客户端、tool-calling 循环、上下文/预算
+│   ├── tool/                    # Tool 接口、Registry、权限、审计、结果封装
+│   ├── knowledge/               # 物品/配方/任务/模组索引与检索
+│   ├── script/                  # Rhino 沙箱、脚本调度、取消
+│   ├── client/                  # /kei 命令、Screen、设置页、确认 UI、接管输入
+│   └── integration/             # FTB Quests / EMI / JEI 等可选集成
+├── src/main/resources/          # mods.toml、lang、assets
+├── docs/
+└── README.md
+```
+
+具体包名（如 `dev.qwind.mykei` 或 `io.github.qwind520.mykei`）在实现会话确认。
+
+## 7. 风险与待验证点
+
+1. **GregTech / 模组配方读取**：GTCEu Modern 配方未必都在原版 `RecipeManager` 中，需要验证 EMI API、GTCEu recipe API 或 KubeJS 数据的接入方式。
+2. **FTB Quests 进度 API**：1.20.1 FTB Quests 的 API 可用性与任务文本解析（SNBT）需验证；任务书已有中文本地化。
+3. **Rhino 沙箱逃逸风险**：需写安全测试（禁止 `java.type`、`Packages`、反射、文件、网络），并设置指令/时间预算。
+4. **DeepSeek tool calling / 流式**：验证 `deepseek-flash` 的 tools 参数、流式 delta、多轮工具调用；必要时支持非流式回退。
+5. **GUI 操作与设置修改**：Screen 控件/槽位反射在 220+ 模组环境中的兼容性；配置写入后的热重载/重启语义。
+6. **性能**：大型整合包下索引构建与 GUI 覆盖层不能卡顿；索引异步、分页、按需。
+7. **IP / 命名**：`my-KEI` 是对 Blue Archive Kei 的名字致敬；公开仓库不得使用官方素材，README 保留声明。
+8. **许可证**：待作者决定；参考既有项目时注意 AURA 为 All Rights Reserved，不能复制其代码；Synapse/mc-blockpilot/PackMind 等为 MIT/Apache-2.0，借鉴需遵守署名与许可证。
+
+## 8. 决策记录
+
+| 决策 | 结果 |
+| --- | --- |
+| 项目名 / 模组 ID / 指令 | `my-KEI` / `mykei` / `/kei` |
+| 形态 | 游戏内自带 UI（玩家侧；agent 看不到该 UI） |
+| 架构路线 | C：模组内完整 agent 循环 + MCP-ready 工具层 |
+| 平台 | Minecraft 1.20.1 Forge 47.x，Java 17；首个目标 Monifactory |
+| 默认 LLM | DeepSeek（OpenAI 兼容），可切换其他端点/Ollama |
+| 权限模型 | observe / play / operator + 确认 + 审计 + 回滚 |
+| 脚本 | Rhino 沙箱 JS，仅白名单工具 API |
+| 当前阶段 | 仅设计文档，不实现 |

@@ -1,0 +1,25 @@
+# Gradle / Java
+.gradle/
+build/
+out/
+*.iml
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+.vscode/
+*.code-workspace
+
+# Minecraft run directories / generated files
+run/
+logs/
+crash-reports/
+config/
+*.log
+*.log.gz
+
+# OS / misc
+.DS_Store
+Thumbs.db
