@@ -25,6 +25,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import top.qwind.mykei.client.KeiScreen;
+import top.qwind.mykei.knowledge.ClientTranslations;
 import top.qwind.mykei.util.KeiThreads;
 
 public final class MinecraftGameQueries implements GameQueries {
@@ -229,6 +230,8 @@ public final class MinecraftGameQueries implements GameQueries {
             radius = Math.max(1, Math.min(16, radius));
             String filter = args != null && args.has("filter") && !args.get("filter").isJsonNull()
                     ? args.get("filter").getAsString().trim().toLowerCase(Locale.ROOT) : "";
+            Map<String, String> english = filter.isEmpty() ? Map.of() : ClientTranslations.english();
+            Map<String, String> chinese = filter.isEmpty() ? Map.of() : ClientTranslations.chinese();
             boolean includeEntities = args == null || !args.has("includeEntities") || args.get("includeEntities").getAsBoolean();
             BlockPos center = player.blockPosition();
 
@@ -258,7 +261,13 @@ public final class MinecraftGameQueries implements GameQueries {
                         Block block = state.getBlock();
                         if (!filter.isEmpty()) {
                             String id = ids.computeIfAbsent(block, b -> BuiltInRegistries.BLOCK.getKey(b).toString());
-                            String name = names.computeIfAbsent(block, b -> b.getName().getString().toLowerCase(Locale.ROOT));
+                            String name = names.computeIfAbsent(block, b -> {
+                                String key = b.getDescriptionId();
+                                String current = b.getName().getString().toLowerCase(Locale.ROOT);
+                                String en = english.getOrDefault(key, "").toLowerCase(Locale.ROOT);
+                                String zh = chinese.getOrDefault(key, "").toLowerCase(Locale.ROOT);
+                                return (current + " " + en + " " + zh).trim();
+                            });
                             if (!id.toLowerCase(Locale.ROOT).contains(filter) && !name.contains(filter)) {
                                 continue;
                             }

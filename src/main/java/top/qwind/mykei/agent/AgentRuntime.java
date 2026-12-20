@@ -75,7 +75,7 @@ public final class AgentRuntime {
                         return AgentTurnResult.cancelledResult();
                     }
                     notifyToolCall(events, call);
-                    ToolResult result = executeTool(call, permission);
+                    ToolResult result = executeTool(call, permission, cancelled);
                     trace.add(call.name());
                     working.add(AgentMessage.tool(call.id(), call.name(), result.toJson()));
                     notifyToolResult(events, call.name(), result);
@@ -95,7 +95,7 @@ public final class AgentRuntime {
         }
     }
 
-    private ToolResult executeTool(ToolCall call, PermissionLevel permission) {
+    private ToolResult executeTool(ToolCall call, PermissionLevel permission, AtomicBoolean cancelled) {
         String raw = call.argumentsJson();
         JsonObject args;
         if (raw == null || raw.isBlank()) {
@@ -111,7 +111,7 @@ public final class AgentRuntime {
                 return ToolResult.error("工具参数不是有效 JSON: " + e.getMessage());
             }
         }
-        return registry.execute(call.name(), args, permission);
+        return registry.execute(call.name(), args, permission, () -> isCancelled(cancelled));
     }
 
     private static boolean isCancelled(AtomicBoolean cancelled) {

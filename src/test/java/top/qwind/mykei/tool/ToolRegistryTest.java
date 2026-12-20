@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -128,6 +129,42 @@ class ToolRegistryTest {
         assertTrue(result.truncated());
         assertTrue(result.toJson().length() < 300);
         assertFalse(result.toJson().contains(big));
+    }
+
+    @Test
+    void confirmationSummaryIncludesArgumentsAndCancelAfterAllowSkipsExecution(@TempDir Path dir) {
+        AtomicReference<String> summaryRef = new AtomicReference<>();
+        AtomicBoolean cancelled = new AtomicBoolean(false);
+        ToolRegistry registry = new ToolRegistry(dir, (n, a, s) -> {
+            summaryRef.set(s);
+            cancelled.set(true);
+            return CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE);
+        }, 8000);
+        AtomicBoolean executed = new AtomicBoolean(false);
+        registry.register(tool("confirm.tool", PermissionLevel.OBSERVE, true, args -> {
+            executed.set(true);
+            return ToolResult.ok(new JsonPrimitive("x"));
+        }));
+        JsonObject args = new JsonObject();
+        args.addProperty("query", "iron ingot");
+        ToolResult result = registry.execute("confirm.tool", args, PermissionLevel.OBSERVE, cancelled::get);
+        assertNotNull(summaryRef.get());
+        assertTrue(summaryRef.get().contains("query"));
+        assertTrue(summaryRef.get().contains("iron ingot"));
+        assertFalse(result.ok());
+        assertFalse(executed.get());
+    }
+
+    @Test
+    void oversizedErrorIsTruncatedWithoutDuplication(@TempDir Path dir) {
+        ToolRegistry registry = new ToolRegistry(dir, (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE), 50);
+        registry.register(tool("fail", PermissionLevel.OBSERVE, false, args -> {
+            throw new IllegalStateException("e".repeat(500));
+        }));
+        ToolResult result = registry.execute("fail", new JsonObject(), PermissionLevel.OBSERVE);
+        assertFalse(result.ok());
+        assertTrue(result.truncated());
+        assertTrue(result.toJson().length() < 250);
     }
 
     @Test

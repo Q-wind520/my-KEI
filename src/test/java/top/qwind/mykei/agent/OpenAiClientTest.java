@@ -153,6 +153,36 @@ class OpenAiClientTest {
     }
 
     @Test
+    void redactsKeyStraddlingErrorTruncationBoundary() throws Exception {
+        String body = "{\"error\":\"" + "x".repeat(285) + "sk-secret-123\"}";
+        String base = startServer(401, body, new AtomicReference<>(), new AtomicReference<>(), new AtomicInteger());
+        OpenAiClient client = new OpenAiClient(base, "sk-secret-123", "m", Duration.ofSeconds(5), new Gson());
+        AgentException ex = assertThrows(AgentException.class,
+                () -> client.complete(List.of(AgentMessage.user("hi")), List.of(), new AtomicBoolean(false)));
+        assertFalse(ex.getMessage().contains("sk-secret"));
+        assertFalse(ex.getMessage().contains("sk-sec"));
+        assertTrue(ex.getMessage().contains("***"));
+    }
+
+    @Test
+    void sanitizesToolNamesInAssistantToolCallHistory() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        String base = startServer(200, "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}]}",
+                body, new AtomicReference<>(), new AtomicInteger());
+        OpenAiClient client = new OpenAiClient(base, "key", "m", Duration.ofSeconds(5), new Gson());
+        List<AgentMessage> history = List.of(
+                AgentMessage.user("hi"),
+                AgentMessage.assistantToolCalls("", List.of(new ToolCall("call_1", "player.state", "{}"))),
+                AgentMessage.tool("call_1", "player.state", "{\"ok\":true}"));
+        client.complete(history, List.of(), new AtomicBoolean(false));
+        JsonObject request = JsonParser.parseString(body.get()).getAsJsonObject();
+        JsonObject assistant = request.getAsJsonArray("messages").get(1).getAsJsonObject();
+        String sentName = assistant.getAsJsonArray("tool_calls").get(0).getAsJsonObject()
+                .getAsJsonObject("function").get("name").getAsString();
+        assertEquals("player_state", sentName);
+    }
+
+    @Test
     void cancellationBeforeRequestThrowsWithoutNetwork() throws Exception {
         String base = startServer(200, "{\"choices\":[]}", new AtomicReference<>(), new AtomicReference<>(), new AtomicInteger());
         OpenAiClient client = new OpenAiClient(base, "key", "m", Duration.ofSeconds(5), new Gson());

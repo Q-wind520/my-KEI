@@ -42,7 +42,7 @@ public final class WebSearchTool implements KeiTool {
         JsonObject limit = new JsonObject();
         limit.addProperty("type", "integer");
         limit.addProperty("minimum", 1);
-        limit.addProperty("maximum", 10);
+        limit.addProperty("maximum", maxResults);
         limit.addProperty("default", maxResults);
         properties.add("limit", limit);
         schema.add("properties", properties);
@@ -69,7 +69,7 @@ public final class WebSearchTool implements KeiTool {
             if (query.isEmpty()) {
                 return ToolResult.error("query is required");
             }
-            int limit = Math.max(1, Math.min(10, ToolSupport.intArg(args, "limit", maxResults)));
+            int limit = Math.max(1, Math.min(maxResults, ToolSupport.intArg(args, "limit", maxResults)));
             List<SearchResult> results = client.search(urlTemplate, query, limit);
             JsonArray array = new JsonArray();
             for (SearchResult result : results) {

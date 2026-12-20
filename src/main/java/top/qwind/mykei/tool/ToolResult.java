@@ -32,7 +32,7 @@ public final class ToolResult {
     public ToolResult truncatedCopy(int maxChars) {
         String full = toJson();
         int end = Math.max(0, Math.min(maxChars, full.length()));
-        return new ToolResult(ok, new JsonPrimitive(full.substring(0, end)), error, true);
+        return new ToolResult(ok, new JsonPrimitive(full.substring(0, end)), null, true);
     }
 
     public boolean ok() {

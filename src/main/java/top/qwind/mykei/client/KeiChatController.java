@@ -56,6 +56,7 @@ public final class KeiChatController implements ConfirmationHandler {
     private volatile String activity;
     private volatile String lastError;
     private volatile AtomicBoolean currentCancel;
+    private volatile Thread workerThread;
     private PendingRequest pending;
 
     public KeiChatController(ChatModel model, SessionStore store, ToolRegistry registry, Executor executor,
@@ -119,6 +120,12 @@ public final class KeiChatController implements ConfirmationHandler {
     }
 
     public synchronized ConfirmationPrompt pendingConfirmation() {
+        if (pending != null && pending.future.isDone()) {
+            pending = null;
+            if (activity != null && activity.startsWith("waiting for confirmation")) {
+                activity = null;
+            }
+        }
         return pending == null ? null : new ConfirmationPrompt(pending.toolName, pending.summary);
     }
 
@@ -139,7 +146,7 @@ public final class KeiChatController implements ConfirmationHandler {
     public CompletableFuture<ConfirmationResult> confirm(String toolName, JsonObject args, String summary) {
         CompletableFuture<ConfirmationResult> future = new CompletableFuture<>();
         synchronized (this) {
-            if (!running) {
+            if (!running || stopping || (currentCancel != null && currentCancel.get())) {
                 future.complete(ConfirmationResult.DENY);
                 return future;
             }
@@ -241,6 +248,7 @@ public final class KeiChatController implements ConfirmationHandler {
 
     public void stop() {
         CompletableFuture<ConfirmationResult> pendingFuture = null;
+        Thread worker;
         synchronized (this) {
             if (!running) {
                 return;
@@ -253,14 +261,20 @@ public final class KeiChatController implements ConfirmationHandler {
                 pendingFuture = pending.future;
                 pending = null;
             }
+            worker = workerThread;
         }
         if (pendingFuture != null) {
             pendingFuture.complete(ConfirmationResult.DENY);
+        }
+        if (worker != null && worker != Thread.currentThread()) {
+            worker.interrupt();
         }
     }
 
     private void executeTurn(ChatSession sessionRef, List<AgentMessage> historyRef, String question,
                              AtomicBoolean cancel) {
+        Thread.interrupted();
+        workerThread = Thread.currentThread();
         try {
             AgentListener listener = new AgentListener() {
                 @Override
@@ -313,6 +327,9 @@ public final class KeiChatController implements ConfirmationHandler {
                 activity = null;
                 pending = null;
                 currentCancel = null;
+                if (workerThread == Thread.currentThread()) {
+                    workerThread = null;
+                }
             }
         }
     }

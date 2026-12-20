@@ -63,4 +63,19 @@ class FileToolsTest {
         assertTrue(redacted.contains("otherToken = \"***\""));
         assertTrue(FileTools.redactConfigText(null, "x").isEmpty());
     }
+
+    @Test
+    void redactsJsonAndAdditionalSecretKeyNames() {
+        String json = "{\n  \"apiKey\": \"sk-json\",\n  \"authorization\": \"Bearer abc\",\n"
+                + "  \"privateKey\": \"pk-1\",\n  \"accessKey\": \"ak-2\",\n  \"password\": \"pw-3\",\n"
+                + "  \"passwd\": \"pw-4\",\n  \"url\": \"https://api.deepseek.com\"\n}";
+        String redacted = FileTools.redactConfigText(json, "");
+        for (String secret : new String[]{"sk-json", "Bearer abc", "pk-1", "ak-2", "pw-3", "pw-4"}) {
+            assertFalse(redacted.contains(secret), secret);
+        }
+        assertTrue(redacted.contains("\"apiKey\": \"***\""));
+        assertTrue(redacted.contains("\"authorization\": \"***\""));
+        assertTrue(redacted.contains("\"privateKey\": \"***\""));
+        assertTrue(redacted.contains("\"url\": \"https://api.deepseek.com\""));
+    }
 }

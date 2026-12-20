@@ -95,12 +95,22 @@ public final class KeiScreen extends Screen {
         }).bounds(8, this.height - 34, sidebarW - 16, 20).build());
 
         int cardY = inputY - 68;
-        this.allowOnceButton = this.addRenderableWidget(Button.builder(Component.literal("Allow once"), b ->
-                controller.resolveConfirmation(ConfirmationResult.ALLOW_ONCE)).bounds(chatX + 10, cardY + 34, 86, 18).build());
-        this.allowSessionButton = this.addRenderableWidget(Button.builder(Component.literal("Allow session"), b ->
-                controller.resolveConfirmation(ConfirmationResult.ALLOW_SESSION)).bounds(chatX + 102, cardY + 34, 100, 18).build());
+        int gap = 6;
+        int total = Math.max(120, chatW - 20);
+        int buttonW = Math.max(36, (total - gap * 2) / 3);
+        int buttonX = chatX + 10;
+        int buttonY = cardY + 34;
+        String onceLabel = buttonW < 72 ? "Once" : "Allow once";
+        String sessionLabel = buttonW < 72 ? "Session" : "Allow session";
+        this.allowOnceButton = this.addRenderableWidget(Button.builder(Component.literal(onceLabel), b ->
+                controller.resolveConfirmation(ConfirmationResult.ALLOW_ONCE))
+                .bounds(buttonX, buttonY, buttonW, 18).build());
+        this.allowSessionButton = this.addRenderableWidget(Button.builder(Component.literal(sessionLabel), b ->
+                controller.resolveConfirmation(ConfirmationResult.ALLOW_SESSION))
+                .bounds(buttonX + buttonW + gap, buttonY, buttonW, 18).build());
         this.denyButton = this.addRenderableWidget(Button.builder(Component.literal("Deny"), b ->
-                controller.resolveConfirmation(ConfirmationResult.DENY)).bounds(chatX + 208, cardY + 34, 60, 18).build());
+                controller.resolveConfirmation(ConfirmationResult.DENY))
+                .bounds(buttonX + (buttonW + gap) * 2, buttonY, buttonW, 18).build());
         this.allowOnceButton.visible = false;
         this.allowSessionButton.visible = false;
         this.denyButton.visible = false;
@@ -267,9 +277,13 @@ public final class KeiScreen extends Screen {
         graphics.fill(chatX + chatW - 1, cardY, chatX + chatW, cardY + cardH, COLOR_CARD_BORDER);
         graphics.drawString(this.font, "Permission request: " + pending.toolName(), chatX + 10, cardY + 8,
                 COLOR_CARD_TITLE, true);
-        String summary = pending.summary();
-        if (this.font.width(summary) > chatW - 24) {
-            summary = summary.substring(0, Math.max(1, summary.length() - 3)) + "...";
+        String summary = pending.summary() == null ? "" : pending.summary();
+        int maxSummaryWidth = Math.max(40, chatW - 24);
+        if (this.font.width(summary) > maxSummaryWidth) {
+            while (summary.length() > 1 && this.font.width(summary + "...") > maxSummaryWidth) {
+                summary = summary.substring(0, summary.length() - 1);
+            }
+            summary = summary + "...";
         }
         graphics.drawString(this.font, summary, chatX + 10, cardY + 20, COLOR_TEXT);
     }

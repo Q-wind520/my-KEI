@@ -90,8 +90,9 @@ public final class OpenAiClient implements ChatModel {
         int status = response.statusCode();
         String body = response.body() == null ? "" : response.body();
         if (status < 200 || status >= 300) {
-            String snippet = body.length() > 300 ? body.substring(0, 300) : body;
-            throw new AgentException("API 错误 " + status + ": " + sanitize(snippet));
+            String sanitized = sanitize(body);
+            String snippet = sanitized.length() > 300 ? sanitized.substring(0, 300) : sanitized;
+            throw new AgentException("API 错误 " + status + ": " + snippet);
         }
 
         try {
@@ -160,7 +161,7 @@ public final class OpenAiClient implements ChatModel {
                     callObject.addProperty("id", call.id());
                     callObject.addProperty("type", "function");
                     JsonObject function = new JsonObject();
-                    function.addProperty("name", call.name());
+                    function.addProperty("name", sanitizeToolName(call.name()));
                     function.addProperty("arguments", call.argumentsJson() == null ? "{}" : call.argumentsJson());
                     callObject.add("function", function);
                     calls.add(callObject);

@@ -9,7 +9,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import top.qwind.mykei.agent.ToolSchema;
 
 public final class ToolRegistry {
@@ -48,6 +52,11 @@ public final class ToolRegistry {
     }
 
     public ToolResult execute(String name, JsonObject args, PermissionLevel permission) {
+        return execute(name, args, permission, () -> false);
+    }
+
+    public ToolResult execute(String name, JsonObject args, PermissionLevel permission, BooleanSupplier cancelled) {
+        BooleanSupplier cancel = cancelled == null ? () -> false : cancelled;
         long startNanos = System.nanoTime();
         JsonObject safeArgs = args == null ? new JsonObject() : args;
         JsonObject auditEntry = new JsonObject();
@@ -64,7 +73,9 @@ public final class ToolRegistry {
         ToolResult result;
         try {
             KeiTool tool = name == null ? null : tools.get(name);
-            if (tool == null) {
+            if (cancel.getAsBoolean()) {
+                result = ToolResult.error("Cancelled");
+            } else if (tool == null) {
                 result = ToolResult.error("Unknown tool: " + name);
             } else if (permission == null || permission.ordinal() < tool.permission().ordinal()) {
                 result = ToolResult.error("Permission denied: " + tool.name() + " requires "
@@ -81,6 +92,8 @@ public final class ToolRegistry {
                 }
                 if (decision == ConfirmationResult.DENY) {
                     result = ToolResult.error("User denied tool execution: " + tool.name());
+                } else if (cancel.getAsBoolean()) {
+                    result = ToolResult.error("Cancelled");
                 } else {
                     result = runTool(tool, safeArgs);
                 }
@@ -104,10 +117,23 @@ public final class ToolRegistry {
 
     private ConfirmationResult askConfirmation(KeiTool tool, JsonObject args) {
         try {
-            ConfirmationResult decision = confirmation
-                    .confirm(tool.name(), args, "Allow tool " + tool.name() + "?")
-                    .get(60, TimeUnit.SECONDS);
-            return decision == null ? ConfirmationResult.DENY : decision;
+            String argsText = args == null ? "{}" : args.toString();
+            if (argsText.length() > 300) {
+                argsText = argsText.substring(0, 300) + "...";
+            }
+            String summary = "Run " + tool.name() + " with " + argsText;
+            CompletableFuture<ConfirmationResult> future = confirmation.confirm(
+                    tool.name(), args == null ? new JsonObject() : args, summary);
+            if (future == null) {
+                return ConfirmationResult.DENY;
+            }
+            try {
+                ConfirmationResult decision = future.get(60, TimeUnit.SECONDS);
+                return decision == null ? ConfirmationResult.DENY : decision;
+            } catch (TimeoutException e) {
+                future.cancel(true);
+                return ConfirmationResult.DENY;
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return ConfirmationResult.DENY;

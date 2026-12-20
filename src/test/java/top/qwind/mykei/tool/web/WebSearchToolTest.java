@@ -105,6 +105,17 @@ class WebSearchToolTest {
     }
 
     @Test
+    void configuredMaxResultsCapsModelRequestedLimit() throws Exception {
+        AtomicInteger hits = new AtomicInteger();
+        String base = start(200, RESULTS, new AtomicReference<>(), hits);
+        WebSearchTool tool = new WebSearchTool(new WebSearchClient(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()),
+                base + "/search?q=%s", 1);
+        ToolResult result = tool.execute(args("iron", 5));
+        assertTrue(result.ok(), result.error());
+        assertEquals(1, result.data().getAsJsonObject().getAsJsonArray("results").size());
+    }
+
+    @Test
     void handlesBadInputsHttpErrorsAndBadTemplate(@TempDir Path audit) throws Exception {
         AtomicReference<String> rawQuery = new AtomicReference<>();
         AtomicInteger hits = new AtomicInteger();

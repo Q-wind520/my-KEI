@@ -1,6 +1,5 @@
 package top.qwind.mykei.knowledge;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -10,10 +9,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -32,6 +33,12 @@ import net.minecraftforge.forgespi.language.IModInfo;
 import top.qwind.mykei.util.KeiThreads;
 
 public final class MinecraftKnowledgeBase implements KnowledgeBase {
+    private record TranslationMaps(Map<String, String> english, Map<String, String> chinese) {
+    }
+
+    private record RecipeSnapshot(List<Recipe<?>> recipes, RegistryAccess access) {
+    }
+
     private final Path gameDir;
     private volatile List<ItemEntry> items;
     private volatile RecipeIndex recipeIndex;
@@ -73,7 +80,24 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
             return List.of();
         }
         RecipeIndex index = ensureRecipes();
-        return index.findByOutput(itemQuery.trim(), Math.min(50, limit)).stream().map(RecipeEntry::toJson).toList();
+        String query = itemQuery.trim();
+        int clamped = Math.min(50, limit);
+        Map<String, RecipeEntry> merged = new LinkedHashMap<>();
+        for (RecipeEntry entry : index.findByOutput(query, clamped)) {
+            merged.put(entry.id(), entry);
+        }
+        Set<String> ids = resolveItemIds(query);
+        if (!ids.isEmpty()) {
+            for (RecipeEntry entry : index.all()) {
+                if (merged.size() >= clamped) {
+                    break;
+                }
+                if (ids.contains(entry.outputId())) {
+                    merged.putIfAbsent(entry.id(), entry);
+                }
+            }
+        }
+        return merged.values().stream().limit(clamped).map(RecipeEntry::toJson).toList();
     }
 
     @Override
@@ -82,7 +106,36 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
             return List.of();
         }
         RecipeIndex index = ensureRecipes();
-        return index.findByIngredient(itemQuery.trim(), Math.min(50, limit)).stream().map(RecipeEntry::toJson).toList();
+        String query = itemQuery.trim();
+        int clamped = Math.min(50, limit);
+        Map<String, RecipeEntry> merged = new LinkedHashMap<>();
+        for (RecipeEntry entry : index.findByIngredient(query, clamped)) {
+            merged.put(entry.id(), entry);
+        }
+        Set<String> ids = resolveItemIds(query);
+        if (!ids.isEmpty()) {
+            for (RecipeEntry entry : index.all()) {
+                if (merged.size() >= clamped) {
+                    break;
+                }
+                boolean uses = false;
+                for (List<RecipeIngredient> slot : entry.ingredients()) {
+                    for (RecipeIngredient ingredient : slot) {
+                        if (ids.contains(ingredient.id())) {
+                            uses = true;
+                            break;
+                        }
+                    }
+                    if (uses) {
+                        break;
+                    }
+                }
+                if (uses) {
+                    merged.putIfAbsent(entry.id(), entry);
+                }
+            }
+        }
+        return merged.values().stream().limit(clamped).map(RecipeEntry::toJson).toList();
     }
 
     @Override
@@ -191,6 +244,17 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
                 .toList();
     }
 
+    private Set<String> resolveItemIds(String query) throws Exception {
+        Set<String> ids = new LinkedHashSet<>();
+        for (ItemEntry entry : rankItems(ensureItems(), query)) {
+            ids.add(entry.id());
+            if (ids.size() >= 5) {
+                break;
+            }
+        }
+        return ids;
+    }
+
     private List<ItemEntry> ensureItems() throws Exception {
         List<ItemEntry> local = items;
         if (local != null) {
@@ -200,26 +264,46 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
             if (items != null) {
                 return items;
             }
-            List<ItemEntry> built = KeiThreads.callClient(() -> {
-                List<ItemEntry> list = new ArrayList<>();
-                for (Item item : BuiltInRegistries.ITEM) {
-                    if (item == Items.AIR) {
-                        continue;
-                    }
-                    ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
-                    if (id == null) {
-                        continue;
-                    }
-                    ItemStack stack = new ItemStack(item);
-                    List<String> tags = stack.getTags().map(tag -> tag.location().toString()).sorted().toList();
-                    list.add(new ItemEntry(id.toString(), stack.getHoverName().getString(), id.getNamespace(), tags,
-                            stack.getMaxStackSize()));
-                }
-                return list;
-            });
-            items = built;
-            return built;
+            TranslationMaps translations;
+            try {
+                translations = KeiThreads.callClient(() ->
+                        new TranslationMaps(ClientTranslations.english(), ClientTranslations.chinese()));
+            } catch (Exception e) {
+                translations = new TranslationMaps(Map.of(), Map.of());
+            }
+            items = buildItems(translations);
+            return items;
         }
+    }
+
+    private static List<ItemEntry> buildItems(TranslationMaps translations) {
+        List<ItemEntry> list = new ArrayList<>();
+        for (Item item : BuiltInRegistries.ITEM) {
+            if (item == Items.AIR) {
+                continue;
+            }
+            ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
+            if (id == null) {
+                continue;
+            }
+            ItemStack stack = new ItemStack(item);
+            String current = stack.getHoverName().getString();
+            String descriptionId = stack.getDescriptionId();
+            String englishName = translations.english().getOrDefault(descriptionId, current);
+            String chineseName = translations.chinese().getOrDefault(descriptionId, current);
+            LinkedHashSet<String> names = new LinkedHashSet<>();
+            names.add(current);
+            if (englishName != null && !englishName.isBlank()) {
+                names.add(englishName);
+            }
+            if (chineseName != null && !chineseName.isBlank()) {
+                names.add(chineseName);
+            }
+            List<String> tags = stack.getTags().map(tag -> tag.location().toString()).sorted().toList();
+            list.add(new ItemEntry(id.toString(), current, id.getNamespace(), tags, stack.getMaxStackSize(),
+                    List.copyOf(names)));
+        }
+        return list;
     }
 
     private RecipeIndex ensureRecipes() throws Exception {
@@ -231,22 +315,24 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
             if (recipeIndex != null) {
                 return recipeIndex;
             }
-            List<RecipeEntry> entries = KeiThreads.callClient(MinecraftKnowledgeBase::collectRecipes);
-            recipeIndex = new RecipeIndex(entries);
+            RecipeSnapshot snapshot = KeiThreads.callClient(() -> {
+                Minecraft minecraft = Minecraft.getInstance();
+                ClientLevel level = minecraft.level;
+                if (level == null) {
+                    throw new IllegalStateException("Player is not in a world");
+                }
+                RecipeManager manager = level.getRecipeManager();
+                return new RecipeSnapshot(List.copyOf(manager.getRecipes()), level.registryAccess());
+            });
+            recipeIndex = new RecipeIndex(collectRecipes(snapshot));
             return recipeIndex;
         }
     }
 
-    private static List<RecipeEntry> collectRecipes() {
-        Minecraft minecraft = Minecraft.getInstance();
-        ClientLevel level = minecraft.level;
-        if (level == null) {
-            throw new IllegalStateException("Player is not in a world");
-        }
-        RecipeManager manager = level.getRecipeManager();
-        RegistryAccess access = level.registryAccess();
+    private static List<RecipeEntry> collectRecipes(RecipeSnapshot snapshot) {
         List<RecipeEntry> entries = new ArrayList<>();
-        for (Recipe<?> recipe : manager.getRecipes()) {
+        RegistryAccess access = snapshot.access();
+        for (Recipe<?> recipe : snapshot.recipes()) {
             ItemStack result;
             try {
                 result = recipe.getResultItem(access);

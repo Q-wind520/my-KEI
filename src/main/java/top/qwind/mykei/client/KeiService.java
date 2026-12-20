@@ -54,7 +54,7 @@ public final class KeiService {
     private static KeiChatController create() {
         Path gameDir = FMLPaths.GAMEDIR.get();
         Path configDir = FMLPaths.CONFIGDIR.get();
-        String apiKey = KeiConfig.apiKey();
+        String apiKey = KeiConfig.apiKey() == null ? "" : KeiConfig.apiKey().trim();
 
         ToolRegistry registry = new ToolRegistry(
                 gameDir.resolve("mykei").resolve("audit"),

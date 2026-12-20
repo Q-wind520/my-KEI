@@ -77,4 +77,12 @@ class SearchUtilsTest {
         assertEquals(0, iron.score("diamond"));
         assertTrue(iron.toJson().get("id").getAsString().equals("minecraft:iron_ingot"));
     }
+
+    @Test
+    void itemEntryMatchesAliasNamesFromOtherLanguages() {
+        ItemEntry iron = new ItemEntry("minecraft:iron_ingot", "Iron Ingot", "minecraft", List.of(), 64,
+                List.of("Iron Ingot", "铁锭"));
+        assertTrue(iron.score("铁锭") > 0);
+        assertTrue(iron.toJson().toString().contains("铁锭"));
+    }
 }

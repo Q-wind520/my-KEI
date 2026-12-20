@@ -244,6 +244,49 @@ class KeiChatControllerTest {
     }
 
     @Test
+    void stopBeforeConfirmDeniesAndStalePendingIsCleared(@TempDir Path dir) throws Exception {
+        FakeModel model = new FakeModel().then(new ModelResponse("late", List.of()));
+        model.blockLatch = new CountDownLatch(1);
+        ExecutorService exec = preparedExecutor();
+        ToolRegistry registry = new ToolRegistry(dir.resolve("audit"),
+                (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.DENY), 8000);
+        KeiChatController controller = new KeiChatController(model, new SessionStore(dir.resolve("chats")), registry, exec,
+                3, 20, "sk-test");
+        registry.setConfirmationHandler(controller);
+        controller.send("first");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (model.requests.isEmpty() && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        controller.stop();
+        CompletableFuture<ConfirmationResult> denied = controller.confirm("web.search", new JsonObject(), "summary");
+        assertEquals(ConfirmationResult.DENY, denied.get(1, TimeUnit.SECONDS));
+        assertNull(controller.pendingConfirmation());
+        model.blockLatch.countDown();
+        awaitIdle(controller, exec);
+
+        FakeModel model2 = new FakeModel().then(new ModelResponse("ok", List.of()));
+        model2.blockLatch = new CountDownLatch(1);
+        ExecutorService exec2 = preparedExecutor();
+        ToolRegistry registry2 = new ToolRegistry(dir.resolve("audit2"),
+                (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.DENY), 8000);
+        KeiChatController controller2 = new KeiChatController(model2, new SessionStore(dir.resolve("chats2")), registry2,
+                exec2, 3, 20, "sk-test");
+        registry2.setConfirmationHandler(controller2);
+        controller2.send("go");
+        while (model2.requests.isEmpty()) {
+            Thread.sleep(10);
+        }
+        CompletableFuture<ConfirmationResult> pendingFuture = controller2.confirm("web.search", new JsonObject(), "summary");
+        assertNotNull(controller2.pendingConfirmation());
+        pendingFuture.cancel(true);
+        assertNull(controller2.pendingConfirmation());
+        controller2.stop();
+        model2.blockLatch.countDown();
+        awaitIdle(controller2, exec2);
+    }
+
+    @Test
     void sessionManagementAndHistoryLimit(@TempDir Path dir) throws Exception {
         FakeModel model = new FakeModel()
                 .then(new ModelResponse("a1", List.of()))
