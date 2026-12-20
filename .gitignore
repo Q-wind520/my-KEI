@@ -16,7 +16,7 @@ out/
 run/
 logs/
 crash-reports/
-config/
+/config/
 *.log
 *.log.gz
 
