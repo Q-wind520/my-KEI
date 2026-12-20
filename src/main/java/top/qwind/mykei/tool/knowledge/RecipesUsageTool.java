@@ -1,0 +1,58 @@
+package top.qwind.mykei.tool.knowledge;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import top.qwind.mykei.knowledge.KnowledgeBase;
+import top.qwind.mykei.tool.KeiTool;
+import top.qwind.mykei.tool.PermissionLevel;
+import top.qwind.mykei.tool.ToolResult;
+import top.qwind.mykei.tool.ToolSupport;
+
+public final class RecipesUsageTool implements KeiTool {
+    private final KnowledgeBase knowledge;
+
+    public RecipesUsageTool(KnowledgeBase knowledge) {
+        this.knowledge = knowledge;
+    }
+
+    @Override
+    public String name() {
+        return "recipes.usage";
+    }
+
+    @Override
+    public String description() {
+        return "Find recipes that use an item as an ingredient. Query by item name or ID.";
+    }
+
+    @Override
+    public JsonObject inputSchema() {
+        return KnowledgeSchemas.querySchema(10, 50, true);
+    }
+
+    @Override
+    public PermissionLevel permission() {
+        return PermissionLevel.OBSERVE;
+    }
+
+    @Override
+    public ToolResult execute(JsonObject args) {
+        try {
+            String query = ToolSupport.stringArg(args, "query", "").trim();
+            if (query.isEmpty()) {
+                return ToolResult.error("query is required");
+            }
+            int limit = Math.max(1, Math.min(50, ToolSupport.intArg(args, "limit", 10)));
+            JsonArray recipes = new JsonArray();
+            for (JsonObject recipe : knowledge.recipeUsage(query, limit)) {
+                recipes.add(recipe);
+            }
+            JsonObject data = new JsonObject();
+            data.add("recipes", recipes);
+            data.addProperty("count", recipes.size());
+            return ToolResult.ok(data);
+        } catch (Exception e) {
+            return ToolResult.error(ToolSupport.errorMessage(e));
+        }
+    }
+}
