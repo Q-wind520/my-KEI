@@ -113,7 +113,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
 - 预算与保护：最大工具轮数、单次/会话 token 估算、工具结果截断、超时、取消令牌（`/kei stop`、UI 停止、接管被打断）。
 - 上下文策略：system prompt + 最近对话 + 必要摘要 + 按需工具结果；**不**一次性注入全部物品/任务/日志。
 - 配置：`config/mykei-client.toml`（`apiUrl`、`apiKey`、`model`、权限默认值、确认开关、快捷键、UI 主题等）；API Key 明文但仅存本地，日志/工具输出/错误信息统一脱敏。
-- 会话与对话存储：支持多个会话（新建/切换/重命名/删除），按世界/全局保存在实例目录（如 `mykei/chats/`），可清空；不进入 git。切换会话时用该会话历史构建模型上下文。
+- 会话与对话存储（append-only）：支持多个会话（新建/切换/删除；重命名后续实现）；每个会话为 `mykei/chats/<id>.jsonl`，首行是 session 头，之后每条消息作为独立事件追加到文件末尾，**已写入的前缀永不改写**；删除会话只由用户显式操作。切换会话时按 append-only 顺序重放全部 user/assistant 历史构建模型上下文，不截断、不丢旧消息；不进入 git。
 
 ### 5.3 Tool Registry
 
