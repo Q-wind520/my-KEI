@@ -2,7 +2,7 @@
 
 > 当前处于 **设计已确认、准备实施** 阶段，以下阶段尚未开始；M0 实施计划见 `docs/superpowers/plans/2026-12-20-m0-scaffold.md`。每个阶段完成后应更新 README 的状态与 `docs/HANDOFF.md`。
 
-## M0 — 项目脚手架
+## M0 — 项目脚手架（已完成，2026-12-20）
 
 - 用 Forge MDK 1.20.1（Forge 47.4.28，Java 17）建立 Gradle 工程
 - `modId = mykei`，显示名 `my-KEI`，包名 `top.qwind.mykei`，许可证 GPL-3.0（添加 `LICENSE`）
@@ -11,6 +11,8 @@
 - 验证：在 Monifactory 实例中 `runClient` / 实际启动，不崩溃、不影响 220+ 模组加载
 
 **验收**：游戏内输入 `/kei` 或按 `Shift+F8` 都能打开/关闭空白 `KEI OS` 界面，日志无错误，未误触 AURA 的 F8。
+
+> 已完成验证（2026-12-20）：在独立纯净 Forge 实例 `my-KEI-Test`（1.20.1 + Forge 47.4.28，仅装 my-KEI）中 `/kei` 与 `Shift+F8` 均可打开 `KEI OS`，`Esc` 可关闭，配置默认值与日志均通过；Monifactory/AURA 的 F8 冲突待后续整合包环境再验证。
 
 ## M1 — KEI OS UI + Agent 循环（最小可用）
 

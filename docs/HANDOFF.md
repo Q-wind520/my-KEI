@@ -21,7 +21,7 @@
 | 权限 | `observe` / `play` / `operator`；默认 `observe`，写操作逐次确认 + 审计日志 + 备份回滚 |
 | 脚本 | Rhino 沙箱 JS，只允许白名单工具 API；无 Java/文件/网络/反射 |
 | 设置修改 | 游戏选项 + Forge 模组配置；读取→diff→备份→确认→应用→验证→回滚 |
-| 当前阶段 | 设计已确认；M0 实现计划已编写，**尚未写代码** |
+| 当前阶段 | M0 已完成（2026-12-20）；下一步 M1（KEI OS 聊天 + Agent 循环，先写 M1 计划） |
 
 ## 必读文档
 
@@ -49,7 +49,8 @@
 ## 环境信息（本机）
 
 - 项目目录：`/home/qwind/Projects/my-KEI`（本地 git 仓库，默认分支 `main`，尚未关联 GitHub 远程）
-- 目标整合包实例：`/home/qwind/.minecraft/versions/Monifactory`
+- 纯净 Forge 测试实例（用户指定，M0 起使用）：`/home/qwind/.minecraft/versions/my-KEI-Test`（Minecraft 1.20.1 + Forge 47.4.28，独立 `mods/`、`config/`、`logs/`；仅装 `mods/mykei-*.jar`；不要把测试 jar 装进 Monifactory）
+- 目标整合包实例（后续兼容性验证）：`/home/qwind/.minecraft/versions/Monifactory`
   - Minecraft 1.20.1，Forge 47.4.28，Java 17（`/usr/lib/jvm/zulu-17.0.20.1-jdk/bin/java`）
   - 注意：shell 默认 `java` 是 Java 25，运行 Gradle 必须显式 `JAVA_HOME=/usr/lib/jvm/zulu-17.0.20.1-jdk`（MDK 内置 Gradle 8.8）
   - 220+ 模组（Monifactory Beta 0.14.1），含 FTB Quests、EMI、KubeJS、CurseForge 模组等
@@ -84,3 +85,11 @@
 - 用户更新 `README.md`（用户本人撰写）：新增 `KEI OS`、`/kei` 或 `Shift+F8`、实时对话与会话管理、允许时网络搜索、全能/角色扮演待实现；设计/路线图/M0 计划已同步这些内容，README 本身未改动。
 - 更新 `docs/DESIGN.md`、`docs/ROADMAP.md`、`docs/HANDOFF.md`，并编写 M0 实施计划 `docs/superpowers/plans/2026-12-20-m0-scaffold.md`。
 - 仍未写任何实现代码或构建文件；尚未创建 GitHub 远程仓库（如需要请用户确认后 `gh repo create Q-wind520/my-KEI ...` 并推送）。
+
+## M0 实现记录（2026-12-20）
+
+- 完成 Forge 1.20.1-47.4.28（ForgeGradle 6 / Gradle 8.8 / Java 17）工程、`LICENSE`（GPL-3.0）、`config/mykei-client.toml`（`apiUrl` / `apiKey=""` / `model` / `defaultPermission=observe` / `confirmWrites=true`）、`PermissionLevel`、`SecretRedactor`、`/kei` 客户端命令、`Shift+F8` 快捷键与 `KeiScreen`（`KEI OS`）。
+- 单测：`PermissionLevelTest`、`SecretRedactorTest` 通过；`./gradlew build` 成功。
+- 纯净实例 `my-KEI-Test` 冒烟：`/kei` 与 `Shift+F8` 均可打开 `KEI OS`，`Esc` 可关闭；日志出现 `my-KEI loaded (client-side)`、`Registered client command /kei`、`Registered key mapping Shift+F8 for /kei`，无 mykei 相关错误；生成的配置默认值符合预期。
+- 发现并修复：`/kei` 命令原先在 ChatScreen 关闭前同步 `setScreen(new KeiScreen())`，会被随后的聊天关闭覆盖，改为下一 client tick 打开；`/kei` 输入 `t` 的 fcitx 干扰属测试环境问题。
+- 用户新增目标：最终要看到 README 中【全知】被实现；测试环境为纯净 Forge 实例。下一步编写 M1（KEI OS UI + Agent 循环 + 基础只读工具）计划并实现，随后 M2 知识索引/只读全知工具与网络搜索。
