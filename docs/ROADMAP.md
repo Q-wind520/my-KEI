@@ -1,11 +1,11 @@
 # my-KEI 路线图
 
-> 当前处于 **设计阶段**，以下阶段尚未开始。每个阶段完成后应更新 README 的状态与 `docs/HANDOFF.md`。
+> 当前处于 **设计已确认、准备实施** 阶段，以下阶段尚未开始；M0 实施计划见 `docs/superpowers/plans/2026-12-20-m0-scaffold.md`。每个阶段完成后应更新 README 的状态与 `docs/HANDOFF.md`。
 
 ## M0 — 项目脚手架
 
-- 用 Forge MDK 1.20.1（Forge 47.4.x，Java 17）建立 Gradle 工程
-- `modId = mykei`，显示名 `my-KEI`，包名待定（建议 `dev.qwind.mykei` 或 `io.github.qwind520.mykei`）
+- 用 Forge MDK 1.20.1（Forge 47.4.28，Java 17）建立 Gradle 工程
+- `modId = mykei`，显示名 `my-KEI`，包名 `top.qwind.mykei`，许可证 GPL-3.0（添加 `LICENSE`）
 - `config/mykei-client.toml`（apiUrl / apiKey / model / 权限默认值 / 确认开关）
 - 注册客户端命令 `/kei`，打开一个空白的 `KeiScreen`
 - 验证：在 Monifactory 实例中 `runClient` / 实际启动，不崩溃、不影响 220+ 模组加载

@@ -185,8 +185,8 @@ side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> resul
 | `play` | observe + 普通玩家动作：移动、交互、挖掘、放置、合成、容器、聊天、接管 |
 | `operator` | play + Minecraft 命令、设置/配置写入、脚本写入与运行、回滚 |
 
-- 默认建议：首次启动 `observe`，玩家在 `/kei` 设置中切到 `play`；`operator` 需要显式开启并警告。
-- 写操作默认需确认（可切换“本次会话允许”）；`operator` 永远不默认自动批准。
+- 默认值（已确认）：首次启动 `observe`，玩家在 `/kei` 设置中切到 `play`；`operator` 需要显式开启并警告。
+- 写操作默认逐次确认（可切换“本次会话允许”）；`operator` 永远不默认自动批准。
 - 审计日志：`mykei/audit/YYYY-MM-DD.jsonl`，记录工具、参数摘要、权限、确认结果、耗时、错误。
 - 紧急停止：`/kei stop`、UI 停止按钮、快捷键（待定，避开整合包已占用键）、玩家任何真实输入打断接管。
 - 威胁模型：
@@ -225,7 +225,7 @@ my-KEI/
 └── README.md
 ```
 
-具体包名（如 `dev.qwind.mykei` 或 `io.github.qwind520.mykei`）在实现会话确认。
+Java 包名已确认为 `top.qwind.mykei`。
 
 ## 7. 风险与待验证点
 
@@ -236,17 +236,20 @@ my-KEI/
 5. **GUI 操作与设置修改**：Screen 控件/槽位反射在 220+ 模组环境中的兼容性；配置写入后的热重载/重启语义。
 6. **性能**：大型整合包下索引构建与 GUI 覆盖层不能卡顿；索引异步、分页、按需。
 7. **IP / 命名**：`my-KEI` 是对 Blue Archive Kei 的名字致敬；公开仓库不得使用官方素材，README 保留声明。
-8. **许可证**：待作者决定；参考既有项目时注意 AURA 为 All Rights Reserved，不能复制其代码；Synapse/mc-blockpilot/PackMind 等为 MIT/Apache-2.0，借鉴需遵守署名与许可证。
+8. **许可证**：已确认为 GPL-3.0。参考既有项目时注意 AURA 为 All Rights Reserved，不能复制其代码；Synapse/mc-blockpilot/PackMind 等为 MIT/Apache-2.0，与 GPL-3.0 不兼容，只能借鉴思路，不能复制代码。
 
 ## 8. 决策记录
 
 | 决策 | 结果 |
 | --- | --- |
 | 项目名 / 模组 ID / 指令 | `my-KEI` / `mykei` / `/kei` |
+| Java 包名 | `top.qwind.mykei` |
+| 许可证 | GPL-3.0（GPLv3，仓库提供 `LICENSE` 全文） |
+| 默认权限与写确认 | `observe`；写操作逐次确认 |
 | 形态 | 游戏内自带 UI（玩家侧；agent 看不到该 UI） |
 | 架构路线 | C：模组内完整 agent 循环 + MCP-ready 工具层 |
 | 平台 | Minecraft 1.20.1 Forge 47.x，Java 17；首个目标 Monifactory |
 | 默认 LLM | DeepSeek（OpenAI 兼容），可切换其他端点/Ollama |
 | 权限模型 | observe / play / operator + 确认 + 审计 + 回滚 |
 | 脚本 | Rhino 沙箱 JS，仅白名单工具 API |
-| 当前阶段 | 仅设计文档，不实现 |
+| 当前阶段 | 设计已确认；M0 实现计划已编写，尚未写代码 |
