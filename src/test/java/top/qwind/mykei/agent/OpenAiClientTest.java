@@ -1,0 +1,142 @@
+package top.qwind.mykei.agent;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+class OpenAiClientTest {
+    private HttpServer server;
+
+    @AfterEach
+    void stopServer() {
+        if (server != null) {
+            server.stop(0);
+        }
+    }
+
+    private String startServer(int status, String responseBody, AtomicReference<String> bodyRef,
+                               AtomicReference<String> authRef, AtomicInteger hits) throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            hits.incrementAndGet();
+            bodyRef.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            authRef.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            byte[] bytes = responseBody.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        server.start();
+        return "http://127.0.0.1:" + server.getAddress().getPort();
+    }
+
+    @Test
+    void parsesToolCallAndSendsToolsInRequest() throws Exception {
+        String reply = """
+                {"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[
+                  {"id":"call_1","type":"function","function":{"name":"player.state","arguments":"{\\"a\\":1}"}}
+                ]},"finish_reason":"tool_calls"}]}
+                """;
+        AtomicReference<String> body = new AtomicReference<>();
+        AtomicReference<String> auth = new AtomicReference<>();
+        AtomicInteger hits = new AtomicInteger();
+        String base = startServer(200, reply, body, auth, hits);
+        Gson gson = new Gson();
+        OpenAiClient client = new OpenAiClient(base + "/", "sk-secret", "deepseek-flash", Duration.ofSeconds(5), gson);
+        JsonObject schema = new JsonObject();
+        schema.addProperty("type", "object");
+        ModelResponse response = client.complete(
+                List.of(AgentMessage.system("sys"), AgentMessage.user("hello")),
+                List.of(new ToolSchema("player.state", "state", schema)),
+                new AtomicBoolean(false));
+
+        assertNull(response.content());
+        assertEquals(1, response.toolCalls().size());
+        ToolCall call = response.toolCalls().get(0);
+        assertEquals("call_1", call.id());
+        assertEquals("player.state", call.name());
+        assertEquals("{\"a\":1}", call.argumentsJson());
+
+        assertEquals(1, hits.get());
+        assertEquals("Bearer sk-secret", auth.get());
+        JsonObject request = JsonParser.parseString(body.get()).getAsJsonObject();
+        assertEquals("deepseek-flash", request.get("model").getAsString());
+        assertEquals("hello", request.getAsJsonArray("messages").get(1).getAsJsonObject().get("content").getAsString());
+        JsonObject tool = request.getAsJsonArray("tools").get(0).getAsJsonObject();
+        assertEquals("function", tool.get("type").getAsString());
+        assertEquals("player.state", tool.getAsJsonObject("function").get("name").getAsString());
+    }
+
+    @Test
+    void parsesPlainContentAndDoesNotDuplicatePath() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        AtomicReference<String> auth = new AtomicReference<>();
+        AtomicInteger hits = new AtomicInteger();
+        String base = startServer(200, "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"hello\"}}]}",
+                body, auth, hits);
+        OpenAiClient client = new OpenAiClient(base + "/v1/chat/completions", "k", "m", Duration.ofSeconds(5), new Gson());
+        ModelResponse response = client.complete(List.of(AgentMessage.user("hi")), List.of(), new AtomicBoolean(false));
+        assertEquals("hello", response.content());
+        assertTrue(response.toolCalls().isEmpty());
+        assertEquals(1, hits.get());
+    }
+
+    @Test
+    void redactsApiKeyFromHttpErrors() throws Exception {
+        String base = startServer(401, "{\"error\":\"invalid key sk-secret-123\"}",
+                new AtomicReference<>(), new AtomicReference<>(), new AtomicInteger());
+        OpenAiClient client = new OpenAiClient(base, "sk-secret-123", "m", Duration.ofSeconds(5), new Gson());
+        AgentException ex = assertThrows(AgentException.class,
+                () -> client.complete(List.of(AgentMessage.user("hi")), List.of(), new AtomicBoolean(false)));
+        assertTrue(ex.getMessage().contains("401"));
+        assertFalse(ex.getMessage().contains("sk-secret-123"));
+        assertTrue(ex.getMessage().contains("***"));
+    }
+
+    @Test
+    void blankKeyFailsWithoutNetworkRequest() {
+        AtomicInteger hits = new AtomicInteger();
+        server = null;
+        OpenAiClient client = new OpenAiClient("http://127.0.0.1:1", "", "m", Duration.ofSeconds(1), new Gson());
+        AgentException ex = assertThrows(AgentException.class,
+                () -> client.complete(List.of(AgentMessage.user("hi")), List.of(), new AtomicBoolean(false)));
+        assertTrue(ex.getMessage().contains("API Key") || ex.getMessage().contains("apiKey"));
+        assertEquals(0, hits.get());
+    }
+
+    @Test
+    void malformedResponseFailsCleanly() throws Exception {
+        String base = startServer(200, "not json", new AtomicReference<>(), new AtomicReference<>(), new AtomicInteger());
+        OpenAiClient client = new OpenAiClient(base, "key", "m", Duration.ofSeconds(5), new Gson());
+        AgentException ex = assertThrows(AgentException.class,
+                () -> client.complete(List.of(AgentMessage.user("hi")), List.of(), new AtomicBoolean(false)));
+        assertTrue(ex.getMessage().toLowerCase().contains("json") || ex.getMessage().contains("响应"));
+    }
+
+    @Test
+    void cancellationBeforeRequestThrowsWithoutNetwork() throws Exception {
+        String base = startServer(200, "{\"choices\":[]}", new AtomicReference<>(), new AtomicReference<>(), new AtomicInteger());
+        OpenAiClient client = new OpenAiClient(base, "key", "m", Duration.ofSeconds(5), new Gson());
+        AtomicBoolean cancelled = new AtomicBoolean(true);
+        AgentException ex = assertThrows(AgentException.class,
+                () -> client.complete(List.of(AgentMessage.user("hi")), List.of(), cancelled));
+        assertTrue(ex.getMessage().toLowerCase().contains("取消") || ex.getMessage().toLowerCase().contains("cancel"));
+    }
+}

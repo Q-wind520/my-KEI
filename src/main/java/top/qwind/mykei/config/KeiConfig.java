@@ -8,6 +8,7 @@ public final class KeiConfig {
     public static final String DEFAULT_API_URL = "https://api.deepseek.com";
     public static final String DEFAULT_MODEL = "deepseek-flash";
     public static final String DEFAULT_PERMISSION = PermissionLevel.OBSERVE.id();
+    public static final String DEFAULT_WEB_SEARCH_URL = "https://cn.bing.com/search?q=%s";
 
     public static final ForgeConfigSpec SPEC;
 
@@ -16,6 +17,12 @@ public final class KeiConfig {
     private static final ForgeConfigSpec.ConfigValue<String> MODEL;
     private static final ForgeConfigSpec.ConfigValue<String> DEFAULT_PERMISSION_VALUE;
     private static final ForgeConfigSpec.ConfigValue<Boolean> CONFIRM_WRITES;
+    private static final ForgeConfigSpec.IntValue MAX_TOOL_ROUNDS;
+    private static final ForgeConfigSpec.IntValue REQUEST_TIMEOUT_SECONDS;
+    private static final ForgeConfigSpec.IntValue MAX_HISTORY_MESSAGES;
+    private static final ForgeConfigSpec.IntValue MAX_TOOL_RESULT_CHARS;
+    private static final ForgeConfigSpec.ConfigValue<String> WEB_SEARCH_URL;
+    private static final ForgeConfigSpec.IntValue WEB_SEARCH_MAX_RESULTS;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -35,6 +42,24 @@ public final class KeiConfig {
         CONFIRM_WRITES = builder
                 .comment("Confirm every mutating tool call")
                 .define("confirmWrites", true);
+        MAX_TOOL_ROUNDS = builder
+                .comment("Maximum tool-calling rounds per question")
+                .defineInRange("maxToolRounds", 8, 1, 32);
+        REQUEST_TIMEOUT_SECONDS = builder
+                .comment("LLM request timeout in seconds")
+                .defineInRange("requestTimeoutSeconds", 60, 5, 300);
+        MAX_HISTORY_MESSAGES = builder
+                .comment("Maximum previous chat messages sent to the model")
+                .defineInRange("maxHistoryMessages", 20, 0, 100);
+        MAX_TOOL_RESULT_CHARS = builder
+                .comment("Maximum serialized characters returned from one tool call")
+                .defineInRange("maxToolResultChars", 8000, 500, 100000);
+        WEB_SEARCH_URL = builder
+                .comment("Web search URL template; %s is replaced by the URL-encoded query")
+                .define("webSearchUrl", DEFAULT_WEB_SEARCH_URL);
+        WEB_SEARCH_MAX_RESULTS = builder
+                .comment("Maximum web search results returned")
+                .defineInRange("webSearchMaxResults", 5, 1, 10);
         SPEC = builder.build();
     }
 
@@ -59,5 +84,29 @@ public final class KeiConfig {
 
     public static boolean confirmWrites() {
         return CONFIRM_WRITES.get();
+    }
+
+    public static int maxToolRounds() {
+        return MAX_TOOL_ROUNDS.get();
+    }
+
+    public static int requestTimeoutSeconds() {
+        return REQUEST_TIMEOUT_SECONDS.get();
+    }
+
+    public static int maxHistoryMessages() {
+        return MAX_HISTORY_MESSAGES.get();
+    }
+
+    public static int maxToolResultChars() {
+        return MAX_TOOL_RESULT_CHARS.get();
+    }
+
+    public static String webSearchUrl() {
+        return WEB_SEARCH_URL.get();
+    }
+
+    public static int webSearchMaxResults() {
+        return WEB_SEARCH_MAX_RESULTS.get();
     }
 }
