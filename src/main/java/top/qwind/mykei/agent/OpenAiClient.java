@@ -58,8 +58,9 @@ public final class OpenAiClient implements ChatModel {
         JsonObject payload = new JsonObject();
         payload.addProperty("model", model);
         payload.add("messages", buildMessages(messages));
+        java.util.Map<String, String> exposedToInternal = new java.util.HashMap<>();
         if (tools != null && !tools.isEmpty()) {
-            payload.add("tools", buildTools(tools));
+            payload.add("tools", buildTools(tools, exposedToInternal));
         }
         payload.addProperty("stream", false);
 
@@ -94,7 +95,7 @@ public final class OpenAiClient implements ChatModel {
         }
 
         try {
-            return parseResponse(body);
+            return parseResponse(body, exposedToInternal);
         } catch (AgentException e) {
             throw e;
         } catch (JsonParseException e) {
@@ -173,16 +174,18 @@ public final class OpenAiClient implements ChatModel {
         return array;
     }
 
-    private JsonArray buildTools(List<ToolSchema> tools) {
+    private JsonArray buildTools(List<ToolSchema> tools, java.util.Map<String, String> exposedToInternal) {
         JsonArray array = new JsonArray();
         for (ToolSchema tool : tools) {
             if (tool == null) {
                 continue;
             }
+            String exposed = sanitizeToolName(tool.name());
+            exposedToInternal.put(exposed, tool.name());
             JsonObject wrapper = new JsonObject();
             wrapper.addProperty("type", "function");
             JsonObject function = new JsonObject();
-            function.addProperty("name", tool.name());
+            function.addProperty("name", exposed);
             function.addProperty("description", tool.description() == null ? "" : tool.description());
             function.add("parameters", tool.parameters() == null ? new JsonObject() : tool.parameters());
             wrapper.add("function", function);
@@ -191,7 +194,12 @@ public final class OpenAiClient implements ChatModel {
         return array;
     }
 
-    private ModelResponse parseResponse(String body) throws AgentException {
+    private static String sanitizeToolName(String name) {
+        String value = name == null ? "tool" : name.replaceAll("[^A-Za-z0-9_-]", "_");
+        return value.isEmpty() ? "tool" : value;
+    }
+
+    private ModelResponse parseResponse(String body, java.util.Map<String, String> exposedToInternal) throws AgentException {
         JsonElement rootElement = JsonParser.parseString(body);
         if (rootElement == null || !rootElement.isJsonObject()) {
             throw new AgentException("模型响应不是 JSON 对象");
@@ -230,7 +238,8 @@ public final class OpenAiClient implements ChatModel {
                         arguments = args.isJsonPrimitive() ? args.getAsString() : args.toString();
                     }
                 }
-                calls.add(new ToolCall(id, name, arguments));
+                String internalName = exposedToInternal.getOrDefault(name, name);
+                calls.add(new ToolCall(id, internalName, arguments));
             }
         }
         return new ModelResponse(content, calls);

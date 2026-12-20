@@ -81,7 +81,7 @@ class OpenAiClientTest {
         assertEquals("hello", request.getAsJsonArray("messages").get(1).getAsJsonObject().get("content").getAsString());
         JsonObject tool = request.getAsJsonArray("tools").get(0).getAsJsonObject();
         assertEquals("function", tool.get("type").getAsString());
-        assertEquals("player.state", tool.getAsJsonObject("function").get("name").getAsString());
+        assertEquals("player_state", tool.getAsJsonObject("function").get("name").getAsString());
     }
 
     @Test
@@ -128,6 +128,28 @@ class OpenAiClientTest {
         AgentException ex = assertThrows(AgentException.class,
                 () -> client.complete(List.of(AgentMessage.user("hi")), List.of(), new AtomicBoolean(false)));
         assertTrue(ex.getMessage().toLowerCase().contains("json") || ex.getMessage().contains("响应"));
+    }
+
+    @Test
+    void sanitizesDottedToolNamesForOpenAiCompatibility() throws Exception {
+        String reply = """
+                {"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[
+                  {"id":"call_1","type":"function","function":{"name":"player_state","arguments":"{}"}}
+                ]}}]}
+                """;
+        AtomicReference<String> body = new AtomicReference<>();
+        String base = startServer(200, reply, body, new AtomicReference<>(), new AtomicInteger());
+        OpenAiClient client = new OpenAiClient(base, "key", "m", Duration.ofSeconds(5), new Gson());
+        JsonObject schema = new JsonObject();
+        schema.addProperty("type", "object");
+        ModelResponse response = client.complete(List.of(AgentMessage.user("hi")),
+                List.of(new ToolSchema("player.state", "state", schema)), new AtomicBoolean(false));
+        JsonObject request = JsonParser.parseString(body.get()).getAsJsonObject();
+        String sentName = request.getAsJsonArray("tools").get(0).getAsJsonObject().getAsJsonObject("function")
+                .get("name").getAsString();
+        assertTrue(sentName.matches("^[a-zA-Z0-9_-]+$"), sentName);
+        assertEquals("player_state", sentName);
+        assertEquals("player.state", response.toolCalls().get(0).name());
     }
 
     @Test
