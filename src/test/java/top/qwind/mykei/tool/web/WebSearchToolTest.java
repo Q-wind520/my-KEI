@@ -62,9 +62,9 @@ class WebSearchToolTest {
     }
 
     private static final String RESULTS = """
-            <html><body><li class="b_algo"><h2><a href="https://a.example">Result A</a></h2><p>snippet A</p></li>
-            <li class="b_algo"><h2><a href="https://b.example">Result B</a></h2><p>snippet B</p></li>
-            <li class="b_algo"><h2><a href="https://c.example">Result C</a></h2><p>snippet C</p></li></body></html>
+            <html><body><li class="b_algo"><h2><a href="https://a.example">Iron Result A</a></h2><p>iron snippet A</p></li>
+            <li class="b_algo"><h2><a href="https://b.example">Iron Result B</a></h2><p>iron snippet B</p></li>
+            <li class="b_algo"><h2><a href="https://c.example">Iron Result C</a></h2><p>iron snippet C</p></li></body></html>
             """;
 
     @Test
@@ -88,7 +88,7 @@ class WebSearchToolTest {
         assertTrue(decoded.contains("q=iron ingot"), decoded);
         JsonObject data = result.data().getAsJsonObject();
         assertEquals(2, data.getAsJsonArray("results").size());
-        assertEquals("Result A", data.getAsJsonArray("results").get(0).getAsJsonObject().get("title").getAsString());
+        assertEquals("Iron Result A", data.getAsJsonArray("results").get(0).getAsJsonObject().get("title").getAsString());
     }
 
     @Test
@@ -113,6 +113,74 @@ class WebSearchToolTest {
         ToolResult result = tool.execute(args("iron", 5));
         assertTrue(result.ok(), result.error());
         assertEquals(1, result.data().getAsJsonObject().getAsJsonArray("results").size());
+    }
+
+    @Test
+    void fallsBackToBingRssWhenHtmlResultsAreIrrelevant(@TempDir Path audit) throws Exception {
+        AtomicInteger hits = new AtomicInteger();
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/bing.com/search", exchange -> {
+            hits.incrementAndGet();
+            String query = exchange.getRequestURI().getRawQuery();
+            boolean rss = query != null && query.contains("format=rss");
+            String body = rss
+                    ? """
+                      <?xml version="1.0" encoding="utf-8" ?><rss version="2.0"><channel>
+                      <item><title>Monifactory Wiki</title><link>https://monifactory.example/wiki</link>
+                        <description>Monifactory early game guide</description></item>
+                      </channel></rss>
+                      """
+                    : """
+                      <html><body><li class="b_algo"><h2><a href="https://bing.example/ck/a">助眠 ASMR 合集</a></h2>
+                      <p>知乎问答</p></li></body></html>
+                      """;
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", rss ? "application/xml; charset=utf-8" : "text/html; charset=utf-8");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        server.start();
+        String base = "http://127.0.0.1:" + server.getAddress().getPort();
+        WebSearchTool tool = new WebSearchTool(
+                new WebSearchClient(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()),
+                base + "/bing.com/search?q=%s", 5);
+        ToolResult result = tool.execute(args("Monifactory 前期 攻略", 3));
+        assertTrue(result.ok(), result.error());
+        assertEquals(2, hits.get());
+        assertEquals(1, result.data().getAsJsonObject().getAsJsonArray("results").size());
+        assertEquals("Monifactory Wiki", result.data().getAsJsonObject().getAsJsonArray("results")
+                .get(0).getAsJsonObject().get("title").getAsString());
+    }
+
+    @Test
+    void rejectsIrrelevantResultsInsteadOfReturningGarbage() {
+        server = null;
+        try {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        } catch (Exception e) {
+            fail(e);
+        }
+        server.createContext("/search", exchange -> {
+            byte[] bytes = """
+                    <html><body><li class="b_algo"><h2><a href="https://garbage.example">助眠 ASMR</a></h2>
+                    <p>知乎问答</p></li></body></html>
+                    """.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            } catch (Exception ignored) {
+            }
+        });
+        server.start();
+        String base = "http://127.0.0.1:" + server.getAddress().getPort();
+        WebSearchTool tool = new WebSearchTool(
+                new WebSearchClient(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()),
+                base + "/search?q=%s", 5);
+        ToolResult result = tool.execute(args("Monifactory", 3));
+        assertFalse(result.ok());
+        assertTrue(result.error().contains("无关") || result.error().contains("没有返回"));
     }
 
     @Test

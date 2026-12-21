@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,16 @@ class BasicGameToolsTest {
         @Override public JsonObject inventory() { return get("inventory"); }
         @Override public JsonObject settings() { return get("settings"); }
         @Override public JsonObject currentScreen() { return get("screen"); }
+
+        @Override
+        public ScreenshotResult screenshot() {
+            if (failure != null) {
+                throw failure;
+            }
+            JsonObject data = new JsonObject();
+            data.addProperty("path", "mykei/screenshots/test.png");
+            return new ScreenshotResult(data, Path.of("test.png"));
+        }
 
         @Override
         public JsonObject scanWorld(JsonObject args) {
@@ -65,7 +76,7 @@ class BasicGameToolsTest {
         FakeQueries q = queries();
         q.failure = new IllegalStateException("not in world");
         for (KeiTool tool : new KeiTool[]{new GameStateTool(q), new PlayerStateTool(q), new PlayerInventoryTool(q),
-                new SettingsGetTool(q), new GuiScreenTool(q), new WorldScanTool(q)}) {
+                new SettingsGetTool(q), new GuiScreenTool(q), new ScreenScreenshotTool(q), new WorldScanTool(q)}) {
             ToolResult result = tool.execute(new JsonObject());
             assertFalse(result.ok(), tool.name());
             assertTrue(result.error().contains("not in world"), tool.name());
@@ -83,6 +94,16 @@ class BasicGameToolsTest {
         assertTrue(result.ok());
         assertTrue(result.toJson().contains("own_ui"));
         assertTrue(result.toJson().contains("\"readable\":false"));
+    }
+
+    @Test
+    void screenshotToolAttachesCapturedImage() throws Exception {
+        ToolResult result = new ScreenScreenshotTool(queries()).execute(new JsonObject());
+        assertTrue(result.ok(), result.error());
+        assertEquals(1, result.images().size());
+        assertEquals("test.png", result.images().get(0).getFileName().toString());
+        assertEquals("mykei/screenshots/test.png",
+                result.data().getAsJsonObject().get("path").getAsString());
     }
 
     @Test

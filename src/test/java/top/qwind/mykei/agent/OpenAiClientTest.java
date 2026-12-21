@@ -10,14 +10,18 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class OpenAiClientTest {
     private HttpServer server;
@@ -96,6 +100,31 @@ class OpenAiClientTest {
         assertEquals("hello", response.content());
         assertTrue(response.toolCalls().isEmpty());
         assertEquals(1, hits.get());
+    }
+
+    @Test
+    void sendsAttachedImagesAsOpenAiContentParts(@TempDir Path dir) throws Exception {
+        byte[] imageBytes = new byte[]{(byte) 0x89, 'P', 'N', 'G', 1, 2, 3};
+        Path image = dir.resolve("screen.png");
+        Files.write(image, imageBytes);
+        AtomicReference<String> body = new AtomicReference<>();
+        String base = startServer(200, "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"seen\"}}]}",
+                body, new AtomicReference<>(), new AtomicInteger());
+        OpenAiClient client = new OpenAiClient(base, "key", "m", Duration.ofSeconds(5), new Gson());
+        ModelResponse response = client.complete(
+                List.of(AgentMessage.userWithImages("look at this", List.of(image))),
+                List.of(), new AtomicBoolean(false));
+        assertEquals("seen", response.content());
+        JsonObject message = JsonParser.parseString(body.get()).getAsJsonObject()
+                .getAsJsonArray("messages").get(0).getAsJsonObject();
+        assertEquals("user", message.get("role").getAsString());
+        JsonArray parts = message.getAsJsonArray("content");
+        assertEquals(2, parts.size());
+        assertEquals("look at this", parts.get(0).getAsJsonObject().get("text").getAsString());
+        JsonObject imagePart = parts.get(1).getAsJsonObject();
+        assertEquals("image_url", imagePart.get("type").getAsString());
+        String url = imagePart.getAsJsonObject("image_url").get("url").getAsString();
+        assertEquals("data:image/png;base64," + Base64.getEncoder().encodeToString(imageBytes), url);
     }
 
     @Test

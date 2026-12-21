@@ -31,6 +31,27 @@ class WebSearchParserTest {
     }
 
     @Test
+    void parsesBingRssAndDecodesCdata() {
+        String rss = """
+                <?xml version="1.0" encoding="utf-8" ?><rss version="2.0"><channel>
+                <item><title>Monifactory &amp; Guide</title><link>https://example.com/a?b=1&amp;c=2</link>
+                  <description><![CDATA[<b>Early</b> game guide]]></description></item>
+                <item><title>Second</title><link>https://example.com/second</link></item>
+                </channel></rss>
+                """;
+        List<SearchResult> results = WebSearchParser.parseAny(rss, 5);
+        assertEquals(2, results.size());
+        assertEquals("Monifactory & Guide", results.get(0).title());
+        assertEquals("https://example.com/a?b=1&c=2", results.get(0).url());
+        assertEquals("Early game guide", results.get(0).snippet());
+        assertEquals("Second", results.get(1).title());
+        assertEquals("", results.get(1).snippet());
+        assertEquals(1, WebSearchParser.parseRss(rss, 1).size());
+        assertTrue(WebSearchParser.parseRss(rss, 0).isEmpty());
+        assertTrue(WebSearchParser.parseRss("", 5).isEmpty());
+    }
+
+    @Test
     void respectsLimitAndHandlesEmptyInput() {
         assertEquals(1, WebSearchParser.parse(HTML, 1).size());
         assertTrue(WebSearchParser.parse(HTML, 0).isEmpty());

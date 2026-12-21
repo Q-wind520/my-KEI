@@ -105,7 +105,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
   - 停止按钮 / 紧急停止快捷键（实现时选未占用按键，如 `F9`）
 - **Agent 看不到自己的 UI**：
   - 工具 `gui.screen` 遇到 `KeiScreen` 时返回“不可读取自身 UI”；
-  - `screen.screenshot` 在捕获帧前隐藏 `/kei` 覆盖层，或直接从主帧缓冲捕获不含 Screen 的画面；
+  - `screen.screenshot` 在 `RenderGuiEvent.Post`（世界 + HUD 已绘制、Screen 尚未绘制）截取主帧缓冲，因此自动排除 `/kei` 覆盖层；截图缩放至最大边 1280 并保存到 `mykei/screenshots/`，再作为多模态 `image_url` 附加到下一轮模型上下文；
   - agent 上下文不包含 `/kei` 聊天记录作为“游戏状态”，仅保留对话本身。
 - 接管模式：屏幕边缘显示明显指示；玩家按下移动/鼠标/`Esc` 立即停止接管并交还控制。
 
@@ -145,7 +145,7 @@ side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> resul
   - **模组**：模组列表、版本、modid、名称
   - **日志/配置**：按需读取，不常驻内存
 - 检索：支持中文与英文；**避免 AURA 式纯整串 `contains` 的弱点**：采用分词/二元组/子串混合 + 别名映射（物品中文名/英文名/ID），LLM 可先把问题改写为候选关键词再检索；结果返回精简片段 + ID + 来源。
-- 网络搜索（`web.search`，可选）：本地索引不足且用户明确允许时调用可配置搜索接口；默认关闭，权限卡片放行“一次/本次会话”；结果返回标题、URL、摘要与时间，内容一律视为不可信外部文本（防提示注入），不自动附带玩家隐私数据。
+- 网络搜索（`web.search`，可选）：本地索引不足且用户明确允许时调用可配置搜索接口；默认关闭，权限卡片放行“一次/本次会话”；默认 Bing RSS（兼容 HTML），对结果做查询词相关性过滤，失败或不相关时自动回退到 Bing RSS，仍不相关则返回错误；结果返回标题、URL、摘要，内容一律视为不可信外部文本（防提示注入），不自动附带玩家隐私数据。
 - 不把索引全部发给模型；只发检索命中的少量条目。
 
 ### 5.5 设置与配置修改

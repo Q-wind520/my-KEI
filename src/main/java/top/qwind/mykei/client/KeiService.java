@@ -19,6 +19,7 @@ import top.qwind.mykei.tool.game.GuiScreenTool;
 import top.qwind.mykei.tool.game.MinecraftGameQueries;
 import top.qwind.mykei.tool.game.PlayerInventoryTool;
 import top.qwind.mykei.tool.game.PlayerStateTool;
+import top.qwind.mykei.tool.game.ScreenScreenshotTool;
 import top.qwind.mykei.tool.game.SettingsGetTool;
 import top.qwind.mykei.tool.game.WorldScanTool;
 import top.qwind.mykei.tool.knowledge.ConfigReadTool;
@@ -64,12 +65,13 @@ public final class KeiService {
                 KeiConfig.maxToolResultChars(),
                 apiKey);
 
-        GameQueries queries = new MinecraftGameQueries();
+        GameQueries queries = new MinecraftGameQueries(gameDir);
         registry.register(new GameStateTool(queries));
         registry.register(new PlayerStateTool(queries));
         registry.register(new PlayerInventoryTool(queries));
         registry.register(new SettingsGetTool(queries));
         registry.register(new GuiScreenTool(queries));
+        registry.register(new ScreenScreenshotTool(queries));
         registry.register(new WorldScanTool(queries));
 
         MinecraftKnowledgeBase knowledge = new MinecraftKnowledgeBase(gameDir);

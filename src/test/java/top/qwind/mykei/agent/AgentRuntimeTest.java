@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -114,6 +115,28 @@ class AgentRuntimeTest {
         assertEquals("now", second.get(3).content());
         assertEquals(AgentMessage.Role.ASSISTANT, second.get(4).role());
         assertEquals("call_1", second.get(4).toolCalls().get(0).id());
+    }
+
+    @Test
+    void attachesToolImagesAsFollowUpUserMessage(@TempDir Path dir) throws Exception {
+        Path image = dir.resolve("screen.png");
+        Files.write(image, new byte[]{1, 2, 3});
+        FakeModel model = new FakeModel()
+                .then(new ModelResponse(null, List.of(new ToolCall("call_shot", "screen.screenshot", "{}"))))
+                .then(new ModelResponse("I see grass.", List.of()));
+        ToolRegistry registry = registry(dir, tool("screen.screenshot", PermissionLevel.OBSERVE,
+                args -> ToolResult.ok(new JsonPrimitive("shot"), List.of(image))));
+        AgentRuntime runtime = new AgentRuntime(model, registry, 3, "system prompt");
+        AgentTurnResult result = runtime.run(List.of(), "what do you see?", PermissionLevel.OBSERVE,
+                new AtomicBoolean(false), null);
+        assertNull(result.error());
+        assertEquals("I see grass.", result.content());
+        List<AgentMessage> second = model.requests.get(1);
+        assertEquals(List.of("system", "user", "assistant", "tool", "user"),
+                second.stream().map(m -> m.role().wireName()).toList());
+        AgentMessage imageMessage = second.get(second.size() - 1);
+        assertTrue(imageMessage.content().contains("screen.screenshot"));
+        assertEquals(List.of(image), imageMessage.imagePaths());
     }
 
     @Test

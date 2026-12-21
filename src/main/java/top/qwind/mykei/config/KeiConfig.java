@@ -8,7 +8,7 @@ public final class KeiConfig {
     public static final String DEFAULT_API_URL = "https://api.deepseek.com";
     public static final String DEFAULT_MODEL = "deepseek-flash";
     public static final String DEFAULT_PERMISSION = PermissionLevel.OBSERVE.id();
-    public static final String DEFAULT_WEB_SEARCH_URL = "https://cn.bing.com/search?q=%s";
+    public static final String DEFAULT_WEB_SEARCH_URL = "https://cn.bing.com/search?format=rss&q=%s";
 
     public static final ForgeConfigSpec SPEC;
 
@@ -51,7 +51,7 @@ public final class KeiConfig {
                 .comment("Maximum serialized characters returned from one tool call")
                 .defineInRange("maxToolResultChars", 8000, 500, 100000);
         WEB_SEARCH_URL = builder
-                .comment("Web search URL template; %s is replaced by the URL-encoded query")
+                .comment("Web search URL template; %s is replaced by the URL-encoded query. Bing RSS (format=rss) is preferred; HTML templates fall back to RSS automatically.")
                 .define("webSearchUrl", DEFAULT_WEB_SEARCH_URL);
         WEB_SEARCH_MAX_RESULTS = builder
                 .comment("Maximum web search results returned")

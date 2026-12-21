@@ -14,9 +14,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -135,7 +139,7 @@ public final class OpenAiClient implements ChatModel {
         }
     }
 
-    private JsonArray buildMessages(List<AgentMessage> messages) {
+    private JsonArray buildMessages(List<AgentMessage> messages) throws AgentException {
         JsonArray array = new JsonArray();
         if (messages == null) {
             return array;
@@ -146,7 +150,24 @@ public final class OpenAiClient implements ChatModel {
             }
             JsonObject object = new JsonObject();
             object.addProperty("role", message.role().wireName());
-            if (message.role() == AgentMessage.Role.TOOL) {
+            if (message.role() == AgentMessage.Role.USER && !message.imagePaths().isEmpty()) {
+                JsonArray parts = new JsonArray();
+                if (message.content() != null && !message.content().isBlank()) {
+                    JsonObject text = new JsonObject();
+                    text.addProperty("type", "text");
+                    text.addProperty("text", message.content());
+                    parts.add(text);
+                }
+                for (Path imagePath : message.imagePaths()) {
+                    JsonObject image = new JsonObject();
+                    image.addProperty("type", "image_url");
+                    JsonObject imageUrl = new JsonObject();
+                    imageUrl.addProperty("url", imageDataUrl(imagePath));
+                    image.add("image_url", imageUrl);
+                    parts.add(image);
+                }
+                object.add("content", parts);
+            } else if (message.role() == AgentMessage.Role.TOOL) {
                 object.addProperty("tool_call_id", message.toolCallId() == null ? "" : message.toolCallId());
                 object.addProperty("content", message.content() == null ? "" : message.content());
             } else if (message.role() == AgentMessage.Role.ASSISTANT && !message.toolCalls().isEmpty()) {
@@ -281,6 +302,20 @@ public final class OpenAiClient implements ChatModel {
         } catch (RuntimeException e) {
             return fallback;
         }
+    }
+
+    private String imageDataUrl(Path path) throws AgentException {
+        byte[] bytes;
+        try {
+            bytes = Files.readAllBytes(path);
+        } catch (IOException | RuntimeException e) {
+            throw new AgentException("无法读取截图: " + sanitize(e.getMessage()));
+        }
+        String name = path.getFileName() == null ? "" : path.getFileName().toString().toLowerCase(Locale.ROOT);
+        String mime = name.endsWith(".jpg") || name.endsWith(".jpeg") ? "image/jpeg"
+                : name.endsWith(".webp") ? "image/webp"
+                : name.endsWith(".gif") ? "image/gif" : "image/png";
+        return "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(bytes);
     }
 
     private String sanitize(String value) {

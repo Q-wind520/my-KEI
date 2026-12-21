@@ -5,9 +5,14 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.screens.Screen;
@@ -25,10 +30,17 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import top.qwind.mykei.client.KeiScreen;
+import top.qwind.mykei.client.ScreenCaptureService;
 import top.qwind.mykei.knowledge.ClientTranslations;
 import top.qwind.mykei.util.KeiThreads;
 
 public final class MinecraftGameQueries implements GameQueries {
+    private final Path gameDir;
+
+    public MinecraftGameQueries(Path gameDir) {
+        this.gameDir = gameDir;
+    }
+
     @Override
     public JsonObject gameState() throws Exception {
         return KeiThreads.callClient(() -> {
@@ -349,6 +361,39 @@ public final class MinecraftGameQueries implements GameQueries {
             }
             return out;
         });
+    }
+
+    @Override
+    public ScreenshotResult screenshot() throws Exception {
+        if (gameDir == null) {
+            throw new IllegalStateException("Game directory is not available");
+        }
+        Path screenshotDir = gameDir.resolve("mykei").resolve("screenshots");
+        CompletableFuture<ScreenshotResult> future = new CompletableFuture<>();
+        KeiThreads.callClient(() -> {
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft.level == null || minecraft.player == null) {
+                throw new IllegalStateException("Player is not in a world");
+            }
+            ScreenCaptureService.request(screenshotDir, future);
+            return null;
+        });
+        try {
+            return future.get(12, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            ScreenCaptureService.cancel(future);
+            throw new IllegalStateException("Screenshot timed out (game window may not be rendering)");
+        } catch (InterruptedException e) {
+            ScreenCaptureService.cancel(future);
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Screenshot cancelled");
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof Exception exception) {
+                throw exception;
+            }
+            throw new IllegalStateException(cause == null ? "Screenshot failed" : cause.getMessage());
+        }
     }
 
     private static void addItem(JsonObject out, String key, ItemStack stack) {

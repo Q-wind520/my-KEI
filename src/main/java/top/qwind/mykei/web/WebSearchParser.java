@@ -16,6 +16,10 @@ public final class WebSearchParser {
             "<p[^>]*>(.*?)</p>",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     private static final Pattern ENTITY = Pattern.compile("&(#x[0-9a-fA-F]+|#\\d+|[a-zA-Z]+);");
+    private static final Pattern ITEM = Pattern.compile("<item[^>]*>(.*?)</item>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern XML_TITLE = Pattern.compile("<title>(.*?)</title>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern XML_LINK = Pattern.compile("<link>(.*?)</link>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern XML_DESCRIPTION = Pattern.compile("<description>(.*?)</description>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
     private WebSearchParser() {
     }
@@ -45,6 +49,49 @@ public final class WebSearchParser {
             results.add(new SearchResult(title, url, snippet));
         }
         return results;
+    }
+
+
+    public static List<SearchResult> parseAny(String body, int limit) {
+        if (body == null || body.isEmpty() || limit <= 0) {
+            return List.of();
+        }
+        String trimmed = body.stripLeading();
+        if (trimmed.startsWith("<?xml") || trimmed.startsWith("<rss") || trimmed.contains("<channel")) {
+            return parseRss(body, limit);
+        }
+        return parse(body, limit);
+    }
+
+    public static List<SearchResult> parseRss(String xml, int limit) {
+        if (xml == null || xml.isEmpty() || limit <= 0) {
+            return List.of();
+        }
+        Matcher items = ITEM.matcher(xml);
+        List<SearchResult> results = new ArrayList<>();
+        while (items.find() && results.size() < limit) {
+            String block = items.group(1);
+            String title = cleanRssField(block, XML_TITLE);
+            String url = cleanRssField(block, XML_LINK);
+            if (title.isEmpty() || url.isEmpty()) {
+                continue;
+            }
+            String snippet = cleanRssField(block, XML_DESCRIPTION);
+            results.add(new SearchResult(title, url, snippet));
+        }
+        return results;
+    }
+
+    private static String cleanRssField(String block, Pattern pattern) {
+        Matcher matcher = pattern.matcher(block);
+        if (!matcher.find()) {
+            return "";
+        }
+        String raw = matcher.group(1).trim();
+        if (raw.startsWith("<![CDATA[") && raw.endsWith("]]>")) {
+            raw = raw.substring(9, raw.length() - 3);
+        }
+        return clean(raw);
     }
 
     private static String clean(String html) {

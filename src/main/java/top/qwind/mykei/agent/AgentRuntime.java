@@ -3,6 +3,7 @@ package top.qwind.mykei.agent;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -88,6 +89,7 @@ public final class AgentRuntime {
                 }
                 toolRounds++;
                 working.add(AgentMessage.assistantToolCalls(response.content(), calls));
+                List<Path> pendingImages = new ArrayList<>();
                 for (ToolCall call : calls) {
                     if (isCancelled(cancelled)) {
                         return cancelledMetrics(turnStart, firstResponseMs, modelCalls, totalUsage, totalModelNs);
@@ -96,7 +98,17 @@ public final class AgentRuntime {
                     ToolResult result = executeTool(call, permission, cancelled);
                     trace.add(call.name());
                     working.add(AgentMessage.tool(call.id(), call.name(), result.toJson()));
+                    if (result.images() != null && !result.images().isEmpty()) {
+                        pendingImages.addAll(result.images());
+                    }
                     notifyToolResult(events, call.name(), result);
+                }
+                if (!pendingImages.isEmpty()) {
+                    working.add(AgentMessage.userWithImages(
+                            "The attached image(s) were captured by the screen.screenshot tool "
+                                    + "(the KEI OS overlay is excluded). Use the image(s) together with the "
+                                    + "tool results above to describe or answer what the player sees.",
+                            pendingImages));
                 }
             }
         } catch (AgentException e) {
