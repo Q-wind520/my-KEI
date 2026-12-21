@@ -139,9 +139,9 @@ side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> resul
 ### 5.4 知识索引（按需检索）
 
 - 启动/进入世界后异步构建，带进度与失败降级：
-  - **物品**：注册表 ID、本地化名（含中文）、tooltip、标签、所属模组
-  - **配方**：原版 `RecipeManager` 起步；EMI / JEI / 模组自定义配方（GregTech）接入作为 M2 重点验证项
-  - **任务**：解析 `config/ftbquests/quests` 的章节/任务标题/描述/依赖/奖励；进度优先走 FTB Quests API，缺失时降级读文件
+  - **物品**：注册表 ID、本地化名（含中文）、tooltip（含从语言文件补齐的 `<descriptionId>.tooltip.*` 折叠说明）、标签、所属模组显示名
+  - **配方**：原版 `RecipeManager` 起步；精确物品 ID 查询只匹配该 ID，避免按模组分词误匹配；EMI / JEI / 模组自定义配方（GregTech）接入作为后续验证项
+  - **任务**：已实现 lenient SNBT 解析 `config/ftbquests/quests`（章节分组/标题/描述/任务/奖励/依赖，支持颜色码/JSON 文本组件/`itemfilters`/非物品任务），提供 `quests.search`（结构化检索）、`quests.chapters`（章节列表）、`quests.chapter`（分页详情）；玩家任务进度优先走 FTB Quests API（待接），缺失时降级读文件
   - **模组**：模组列表、版本、modid、名称
   - **日志/配置**：按需读取，不常驻内存
 - 检索：支持中文与英文；**避免 AURA 式纯整串 `contains` 的弱点**：采用分词/二元组/子串混合 + 别名映射（物品中文名/英文名/ID），LLM 可先把问题改写为候选关键词再检索；结果返回精简片段 + ID + 来源。
