@@ -22,7 +22,7 @@ public final class QuestsSearchTool implements KeiTool {
 
     @Override
     public String description() {
-        return "Search FTB Quests chapter files for a quest/task keyword if quest data is present in this instance.";
+        return "Search parsed FTB Quests quests by title, description, task, reward or chapter keyword. Returns structured quests with chapter, description, tasks, rewards and dependencies.";
     }
 
     @Override

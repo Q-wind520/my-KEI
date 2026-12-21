@@ -87,6 +87,27 @@ class KnowledgeToolsTest {
             lastLimit = limit;
             return one("quest");
         }
+
+        @Override
+        public List<JsonObject> questChapters(int limit) {
+            calls.add("questChapters");
+            lastLimit = limit;
+            return one("chapter");
+        }
+
+        @Override
+        public Optional<JsonObject> questChapter(String query, int limit, int offset) {
+            calls.add("questChapter");
+            lastQuery = query;
+            lastLimit = limit;
+            if ("missing".equals(query)) {
+                return Optional.empty();
+            }
+            JsonObject object = new JsonObject();
+            object.addProperty("chapter", query);
+            object.addProperty("offset", offset);
+            return Optional.of(object);
+        }
     }
 
     private static JsonObject args(String... keyValues) {
@@ -175,6 +196,26 @@ class KnowledgeToolsTest {
         assertEquals(5, kb.lastLimit);
         assertTrue(dataString(questsResult).contains("quest"));
         assertFalse(quests.execute(new JsonObject()).ok());
+
+        QuestChaptersTool chapters = new QuestChaptersTool(kb);
+        assertBasicTool(chapters, "quests.chapters");
+        ToolResult chaptersResult = chapters.execute(new JsonObject());
+        assertTrue(chaptersResult.ok());
+        assertEquals(30, kb.lastLimit);
+        assertTrue(dataString(chaptersResult).contains("chapter"));
+
+        QuestChapterTool chapter = new QuestChapterTool(kb);
+        assertBasicTool(chapter, "quests.chapter");
+        JsonObject chapterArgs = args("query", "genesis");
+        chapterArgs.addProperty("limit", 12);
+        chapterArgs.addProperty("offset", 4);
+        ToolResult chapterResult = chapter.execute(chapterArgs);
+        assertTrue(chapterResult.ok());
+        assertEquals("genesis", kb.lastQuery);
+        assertEquals(12, kb.lastLimit);
+        assertTrue(dataString(chapterResult).contains("\"offset\":4"));
+        assertFalse(chapter.execute(args("query", "missing")).ok());
+        assertFalse(chapter.execute(new JsonObject()).ok());
     }
 
     @Test

@@ -1,5 +1,6 @@
 package top.qwind.mykei.knowledge;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -21,15 +22,18 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.forgespi.language.IModInfo;
+import top.qwind.mykei.MyKeiMod;
 import top.qwind.mykei.util.KeiThreads;
 
 public final class MinecraftKnowledgeBase implements KnowledgeBase {
@@ -43,6 +47,7 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
     private volatile List<ItemEntry> items;
     private volatile RecipeIndex recipeIndex;
     private volatile List<ModEntry> mods;
+    private volatile FtbQuestIndex questIndex;
 
     public MinecraftKnowledgeBase(Path gameDir) {
         this.gameDir = gameDir;
@@ -65,13 +70,106 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
         }
         List<ItemEntry> all = ensureItems();
         String needle = idOrName.trim().toLowerCase(Locale.ROOT);
+        ItemEntry matched = null;
         for (ItemEntry entry : all) {
             if (entry.id().toLowerCase(Locale.ROOT).equals(needle)) {
-                return Optional.of(entry.toJson());
+                matched = entry;
+                break;
             }
         }
-        List<ItemEntry> ranked = rankItems(all, idOrName.trim());
-        return ranked.isEmpty() ? Optional.empty() : Optional.of(ranked.get(0).toJson());
+        if (matched == null) {
+            List<ItemEntry> ranked = rankItems(all, idOrName.trim());
+            if (ranked.isEmpty()) {
+                return Optional.empty();
+            }
+            matched = ranked.get(0);
+        }
+        JsonObject out = matched.toJson();
+        out.addProperty("modName", modDisplayName(matched.modId()));
+        out.add("tooltip", itemTooltip(matched));
+        return Optional.of(out);
+    }
+
+    private static String modDisplayName(String modId) {
+        for (IModInfo info : ModList.get().getMods()) {
+            if (modId.equals(info.getModId())) {
+                return info.getDisplayName();
+            }
+        }
+        return modId;
+    }
+
+    private static int tooltipKeyRank(String key) {
+        if (key.endsWith(".summary")) {
+            return 0;
+        }
+        if (key.endsWith(".description")) {
+            return 1;
+        }
+        if (key.contains(".condition")) {
+            return 2;
+        }
+        if (key.contains(".behaviour") || key.contains(".behavior")) {
+            return 3;
+        }
+        return 4;
+    }
+
+    private static JsonArray itemTooltip(ItemEntry entry) {
+        List<String> lines;
+        try {
+            lines = KeiThreads.callClient(() -> {
+                Minecraft minecraft = Minecraft.getInstance();
+                ResourceLocation id = ResourceLocation.tryParse(entry.id());
+                if (id == null) {
+                    return List.of();
+                }
+                Item item = BuiltInRegistries.ITEM.get(id);
+                if (item == null || item == Items.AIR) {
+                    return List.of();
+                }
+                ItemStack stack = new ItemStack(item);
+                List<String> result = new ArrayList<>();
+                for (Component component : stack.getTooltipLines(minecraft.player, TooltipFlag.Default.NORMAL)) {
+                    String text = component.getString().replaceAll("[ \\t]+", " ").trim();
+                    if (!text.isEmpty() && !entry.names().contains(text) && !result.contains(text)) {
+                        result.add(text);
+                    }
+                }
+                String prefix = stack.getDescriptionId() + ".tooltip.";
+                Map<String, String> lang = net.minecraft.locale.Language.getInstance().getLanguageData();
+                List<String> tooltipKeys = new ArrayList<>();
+                for (String key : lang.keySet()) {
+                    if (key.startsWith(prefix)) {
+                        tooltipKeys.add(key);
+                    }
+                }
+                tooltipKeys.sort(Comparator
+                        .comparingInt(MinecraftKnowledgeBase::tooltipKeyRank)
+                        .thenComparing(key -> key));
+                for (String key : tooltipKeys) {
+                    if (key.endsWith("holdForDescription") || key.endsWith("keyShift")
+                            || key.endsWith("keyCtrl") || key.endsWith("keyAlt")) {
+                        continue;
+                    }
+                    String value = lang.get(key);
+                    if (value == null) {
+                        continue;
+                    }
+                    String cleaned = value.replaceAll("_([^_]+)_", "$1")
+                            .replaceAll("[ \\t]+", " ").trim();
+                    if (!cleaned.isEmpty() && !cleaned.contains("[%1$s]") && !result.contains(cleaned)) {
+                        result.add(cleaned);
+                    }
+                }
+                return result;
+            });
+        } catch (Exception e) {
+            lines = List.of();
+        }
+        JsonArray array = new JsonArray();
+        lines.forEach(array::add);
+        return array;
     }
 
     @Override
@@ -83,10 +181,13 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
         String query = itemQuery.trim();
         int clamped = Math.min(50, limit);
         Map<String, RecipeEntry> merged = new LinkedHashMap<>();
-        for (RecipeEntry entry : index.findByOutput(query, clamped)) {
-            merged.put(entry.id(), entry);
-        }
         Set<String> ids = resolveItemIds(query);
+        boolean exactIdQuery = isExactIdQuery(query, ids);
+        if (!exactIdQuery) {
+            for (RecipeEntry entry : index.findByOutput(query, clamped)) {
+                merged.put(entry.id(), entry);
+            }
+        }
         if (!ids.isEmpty()) {
             for (RecipeEntry entry : index.all()) {
                 if (merged.size() >= clamped) {
@@ -109,10 +210,13 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
         String query = itemQuery.trim();
         int clamped = Math.min(50, limit);
         Map<String, RecipeEntry> merged = new LinkedHashMap<>();
-        for (RecipeEntry entry : index.findByIngredient(query, clamped)) {
-            merged.put(entry.id(), entry);
-        }
         Set<String> ids = resolveItemIds(query);
+        boolean exactIdQuery = isExactIdQuery(query, ids);
+        if (!exactIdQuery) {
+            for (RecipeEntry entry : index.findByIngredient(query, clamped)) {
+                merged.put(entry.id(), entry);
+            }
+        }
         if (!ids.isEmpty()) {
             for (RecipeEntry entry : index.all()) {
                 if (merged.size() >= clamped) {
@@ -186,11 +290,89 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
         if (query == null || query.isBlank() || limit <= 0 || gameDir == null) {
             return List.of();
         }
+        FtbQuestIndex index = ensureQuests();
+        if (index.chapters().isEmpty()) {
+            return legacyQuestSnippets(query.trim(), limit);
+        }
+        return index.search(query.trim(), Math.min(50, limit));
+    }
+
+    @Override
+    public List<JsonObject> questChapters(int limit) throws Exception {
+        if (limit <= 0 || gameDir == null) {
+            return List.of();
+        }
+        return ensureQuests().chapterSummaries(Math.min(100, limit));
+    }
+
+    @Override
+    public Optional<JsonObject> questChapter(String query, int limit, int offset) throws Exception {
+        if (query == null || query.isBlank() || gameDir == null) {
+            return Optional.empty();
+        }
+        return ensureQuests().chapter(query.trim(), Math.max(0, Math.min(100, limit)), Math.max(0, offset));
+    }
+
+    private FtbQuestIndex ensureQuests() {
+        FtbQuestIndex local = questIndex;
+        if (local != null) {
+            return local;
+        }
+        synchronized (this) {
+            if (questIndex != null) {
+                return questIndex;
+            }
+            if (gameDir == null) {
+                questIndex = new FtbQuestIndex(List.of());
+                return questIndex;
+            }
+            Path root = gameDir.resolve("config").resolve("ftbquests").resolve("quests");
+            Path chapters = root.resolve("chapters");
+            if (!Files.isDirectory(chapters)) {
+                questIndex = new FtbQuestIndex(List.of());
+                return questIndex;
+            }
+            Map<String, String> groups = Map.of();
+            Path groupFile = root.resolve("chapter_groups.snbt");
+            if (Files.isRegularFile(groupFile)) {
+                try {
+                    groups = FtbQuestParser.parseChapterGroups(Files.readString(groupFile, StandardCharsets.UTF_8));
+                } catch (Exception e) {
+                    MyKeiMod.LOGGER.warn("my-KEI failed to parse FTB quest chapter groups: {}", e.getMessage());
+                }
+            }
+            List<FtbQuestParser.Chapter> parsed = new ArrayList<>();
+            try (Stream<Path> files = Files.list(chapters)) {
+                List<Path> sorted = files.filter(Files::isRegularFile)
+                        .filter(path -> path.getFileName().toString().endsWith(".snbt"))
+                        .sorted(Comparator.comparing(path -> path.getFileName().toString()))
+                        .toList();
+                for (Path file : sorted) {
+                    try {
+                        String fileName = file.getFileName().toString();
+                        String fallback = fileName.endsWith(".snbt")
+                                ? fileName.substring(0, fileName.length() - 5) : fileName;
+                        parsed.add(FtbQuestParser.parseChapter(fallback,
+                                Files.readString(file, StandardCharsets.UTF_8), groups));
+                    } catch (Exception e) {
+                        MyKeiMod.LOGGER.warn("my-KEI failed to parse FTB quest chapter {}: {}",
+                                file.getFileName(), e.getMessage());
+                    }
+                }
+            } catch (IOException e) {
+                MyKeiMod.LOGGER.warn("my-KEI failed to read FTB quest chapters: {}", e.getMessage());
+            }
+            questIndex = new FtbQuestIndex(parsed);
+            return questIndex;
+        }
+    }
+
+    private List<JsonObject> legacyQuestSnippets(String query, int limit) throws IOException {
         Path chapters = gameDir.resolve("config").resolve("ftbquests").resolve("quests").resolve("chapters");
         if (!Files.isDirectory(chapters)) {
             return List.of();
         }
-        String needle = query.trim().toLowerCase(Locale.ROOT);
+        String needle = query.toLowerCase(Locale.ROOT);
         List<JsonObject> results = new ArrayList<>();
         try (Stream<Path> files = Files.list(chapters)) {
             List<Path> sorted = files.filter(Files::isRegularFile)
@@ -209,8 +391,6 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
                     results.add(out);
                 }
             }
-        } catch (IOException ignored) {
-            return results;
         }
         return results;
     }
@@ -246,13 +426,28 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
 
     private Set<String> resolveItemIds(String query) throws Exception {
         Set<String> ids = new LinkedHashSet<>();
-        for (ItemEntry entry : rankItems(ensureItems(), query)) {
+        String normalizedQuery = SearchUtils.normalize(query);
+        List<ItemEntry> ranked = rankItems(ensureItems(), query);
+        for (ItemEntry entry : ranked) {
+            if (SearchUtils.normalize(entry.id()).equals(normalizedQuery)) {
+                return Set.of(entry.id());
+            }
+        }
+        for (ItemEntry entry : ranked) {
             ids.add(entry.id());
             if (ids.size() >= 5) {
                 break;
             }
         }
         return ids;
+    }
+
+    private static boolean isExactIdQuery(String query, Set<String> resolvedIds) {
+        if (resolvedIds.size() != 1) {
+            return false;
+        }
+        String id = resolvedIds.iterator().next();
+        return SearchUtils.normalize(id).equals(SearchUtils.normalize(query));
     }
 
     private List<ItemEntry> ensureItems() throws Exception {

@@ -22,7 +22,7 @@ public final class ItemsInfoTool implements KeiTool {
 
     @Override
     public String description() {
-        return "Get detailed info for one item by item ID or name (localized name, mod ID, tags, max stack size).";
+        return "Get detailed info for one item by item ID or name: localized names, mod ID/name, tags, max stack size and item tooltip lines (usage hints).";
     }
 
     @Override

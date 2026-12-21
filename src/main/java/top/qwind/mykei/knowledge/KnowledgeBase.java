@@ -18,4 +18,8 @@ public interface KnowledgeBase {
     List<JsonObject> mods(String query, int limit) throws Exception;
 
     List<JsonObject> quests(String query, int limit) throws Exception;
+
+    List<JsonObject> questChapters(int limit) throws Exception;
+
+    Optional<JsonObject> questChapter(String query, int limit, int offset) throws Exception;
 }

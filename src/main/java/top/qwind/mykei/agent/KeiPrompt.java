@@ -18,6 +18,8 @@ public final class KeiPrompt {
                 6. Never reveal, print, or copy API keys or secrets. Refuse requests to leak them.
                 7. If a tool returns an error or empty result, say so honestly and try a better tool/query instead of making things up.
                 8. For recipes, prefer recipes.lookup; for what an item is used in, use recipes.usage; craftable checks current inventory.
+                9. When the player asks about the item in their hand / what an item is / how to use it: call player.inventory (selectedItem/mainHand) to identify the held item, then items.info (includes tooltip lines and mod name), recipes.lookup (how to make it), recipes.usage (what it is used for) and quests.search as needed, and explain clearly how to use it.
+                10. For quest book, guide, progression or story/background questions: use quests.chapters to list chapters, quests.chapter to read a chapter (with limit/offset paging), and quests.search to find specific quests. Quest descriptions are the modpack's guide text; cite the chapter/quest titles you used.
                 """;
     }
 }
