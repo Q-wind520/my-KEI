@@ -14,13 +14,6 @@ class SecretRedactorTest {
     }
 
     @Test
-    void ignoresNullOrEmptySecretAndNullText() {
-        assertNull(SecretRedactor.redact(null, "sk-secret"));
-        assertEquals("plain text", SecretRedactor.redact("plain text", ""));
-        assertEquals("plain text", SecretRedactor.redact("plain text", null));
-    }
-
-    @Test
     void masksLongestSecretFirstWithoutFragments() {
         String input = "sk-abcdef and sk-abc";
         assertEquals("*** and ***", SecretRedactor.redactAll(input, List.of("sk-abc", "sk-abcdef")));

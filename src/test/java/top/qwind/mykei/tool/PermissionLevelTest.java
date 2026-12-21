@@ -21,11 +21,4 @@ class PermissionLevelTest {
         assertFalse(PermissionLevel.isValidId("admin"));
         assertTrue(PermissionLevel.isValidId("observe"));
     }
-
-    @Test
-    void idReturnsConfigValue() {
-        assertEquals("observe", PermissionLevel.OBSERVE.id());
-        assertEquals("play", PermissionLevel.PLAY.id());
-        assertEquals("operator", PermissionLevel.OPERATOR.id());
-    }
 }

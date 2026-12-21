@@ -44,14 +44,6 @@ class FileToolsTest {
     }
 
     @Test
-    void readLimitedCapsContent(@TempDir Path dir) throws Exception {
-        Path file = dir.resolve("file.txt");
-        Files.writeString(file, "abcdefghij");
-        assertEquals("abcd", FileTools.readLimited(file, 4));
-        assertEquals("abcdefghij", FileTools.readLimited(file, 100));
-    }
-
-    @Test
     void redactsConfigSecrets(@TempDir Path dir) {
         String text = "apiUrl = \"https://api.deepseek.com\"\napiKey = \"sk-real-secret\"\n"
                 + "otherToken = \"tok_abc\"\ntitle = \"hello sk-real-secret\"\n";

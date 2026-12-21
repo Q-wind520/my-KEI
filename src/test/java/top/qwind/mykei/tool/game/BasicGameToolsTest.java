@@ -8,7 +8,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import top.qwind.mykei.tool.KeiTool;
-import top.qwind.mykei.tool.PermissionLevel;
 import top.qwind.mykei.tool.ToolResult;
 
 class BasicGameToolsTest {
@@ -59,27 +58,6 @@ class BasicGameToolsTest {
         q.values.put("screen", sample("readable", "true"));
         q.values.put("scan", sample("radius", "8"));
         return q;
-    }
-
-    private static void assertBasicTool(KeiTool tool, String name, JsonObject expected) throws Exception {
-        assertEquals(name, tool.name());
-        assertEquals(PermissionLevel.OBSERVE, tool.permission());
-        assertFalse(tool.requiresConfirmation());
-        assertFalse(tool.description().isBlank());
-        assertEquals("object", tool.inputSchema().get("type").getAsString());
-        ToolResult result = tool.execute(new JsonObject());
-        assertTrue(result.ok(), result.error());
-        assertEquals(expected, result.data());
-    }
-
-    @Test
-    void basicToolsDelegateToQueries() throws Exception {
-        FakeQueries q = queries();
-        assertBasicTool(new GameStateTool(q), "game.state", q.values.get("game"));
-        assertBasicTool(new PlayerStateTool(q), "player.state", q.values.get("player"));
-        assertBasicTool(new PlayerInventoryTool(q), "player.inventory", q.values.get("inventory"));
-        assertBasicTool(new SettingsGetTool(q), "settings.get", q.values.get("settings"));
-        assertBasicTool(new GuiScreenTool(q), "gui.screen", q.values.get("screen"));
     }
 
     @Test

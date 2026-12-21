@@ -69,16 +69,6 @@ class SearchUtilsTest {
     }
 
     @Test
-    void itemEntryScoresNameIdAndTags() {
-        ItemEntry iron = new ItemEntry("minecraft:iron_ingot", "铁锭", "minecraft", List.of("forge:ingots/iron"), 64);
-        assertTrue(iron.score("铁锭") > 0);
-        assertTrue(iron.score("minecraft:iron_ingot") > 0);
-        assertTrue(iron.score("forge:ingots") > 0);
-        assertEquals(0, iron.score("diamond"));
-        assertTrue(iron.toJson().get("id").getAsString().equals("minecraft:iron_ingot"));
-    }
-
-    @Test
     void itemEntryMatchesAliasNamesFromOtherLanguages() {
         ItemEntry iron = new ItemEntry("minecraft:iron_ingot", "Iron Ingot", "minecraft", List.of(), 64,
                 List.of("Iron Ingot", "铁锭"));

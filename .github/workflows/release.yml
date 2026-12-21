@@ -1,0 +1,72 @@
+name: Release
+
+# Tag convention: v<major>.<minor>.<build-fingerprint>[-pre|-rc...]
+#   major: big new features / architecture changes
+#   minor: fixes / feature enhancements / small architecture changes
+#   build-fingerprint: short commit SHA or other build identifier (e.g. 071fb2c)
+#   optional suffix: -pre, -rc, -rc.1, ...
+# Example: v1.0.071fb2c or v1.1.071fb2c-rc.1
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate release tag
+        id: tag
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9A-Za-z]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]; then
+            echo "::error::Tag '$TAG' does not match v<major>.<minor>.<build-fingerprint>[-pre|-rc...]"
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          PRERELEASE=false
+          if [[ "$VERSION" == *-* ]]; then
+            PRERELEASE=true
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "Building $TAG -> mod version $VERSION (prerelease=$PRERELEASE)"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Build and test release
+        run: ./gradlew --no-daemon clean build -Pmod_version="${{ steps.tag.outputs.version }}"
+
+      - name: Prepare release assets
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          cp build/libs/mykei-"${{ steps.tag.outputs.version }}".jar release-assets/
+          cd release-assets
+          sha256sum *.jar > SHA256SUMS.txt
+          ls -la
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          TAG="${{ steps.tag.outputs.tag }}"
+          ARGS=(release create "$TAG" release-assets/* --title "my-KEI $TAG" --generate-notes)
+          if [[ "${{ steps.tag.outputs.prerelease }}" == "true" ]]; then
+            ARGS+=(--prerelease)
+          fi
+          gh "${ARGS[@]}"
