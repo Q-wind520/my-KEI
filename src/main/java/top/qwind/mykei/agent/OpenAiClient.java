@@ -29,24 +29,44 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import top.qwind.mykei.config.SecretRedactor;
 
 public final class OpenAiClient implements ChatModel {
-    private final String endpoint;
-    private final String apiKey;
-    private final String model;
+    private final java.util.function.Supplier<String> baseUrlSupplier;
+    private final java.util.function.Supplier<String> apiKeySupplier;
+    private final java.util.function.Supplier<String> modelSupplier;
     private final Duration timeout;
     private final Gson gson;
     private final HttpClient httpClient;
 
     public OpenAiClient(String baseUrl, String apiKey, String model, Duration timeout, Gson gson) {
-        String base = baseUrl == null ? "" : baseUrl.trim();
-        while (base.endsWith("/")) {
-            base = base.substring(0, base.length() - 1);
-        }
-        this.endpoint = base.endsWith("/chat/completions") ? base : base + "/chat/completions";
-        this.apiKey = apiKey == null ? "" : apiKey.trim();
-        this.model = model == null || model.isBlank() ? "deepseek-flash" : model.trim();
+        this(() -> baseUrl, () -> apiKey, () -> model, timeout, gson);
+    }
+
+    public OpenAiClient(java.util.function.Supplier<String> baseUrl, java.util.function.Supplier<String> apiKey,
+                        java.util.function.Supplier<String> model, Duration timeout, Gson gson) {
+        this.baseUrlSupplier = baseUrl == null ? () -> "" : baseUrl;
+        this.apiKeySupplier = apiKey == null ? () -> "" : apiKey;
+        this.modelSupplier = model == null ? () -> "" : model;
         this.timeout = timeout == null ? Duration.ofSeconds(60) : timeout;
         this.gson = gson == null ? new Gson() : gson;
         this.httpClient = HttpClient.newBuilder().connectTimeout(this.timeout).build();
+    }
+
+    private String currentApiKey() {
+        String key = apiKeySupplier.get();
+        return key == null ? "" : key.trim();
+    }
+
+    private String currentModel() {
+        String value = modelSupplier.get();
+        return value == null || value.isBlank() ? "deepseek-flash" : value.trim();
+    }
+
+    private String currentEndpoint() {
+        String base = baseUrlSupplier.get();
+        base = base == null ? "" : base.trim();
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        return base.endsWith("/chat/completions") ? base : base + "/chat/completions";
     }
 
     @Override
@@ -55,8 +75,11 @@ public final class OpenAiClient implements ChatModel {
         if (isCancelled(cancelled)) {
             throw new AgentException("请求已取消");
         }
+        String apiKey = currentApiKey();
+        String endpoint = currentEndpoint();
+        String model = currentModel();
         if (apiKey.isEmpty()) {
-            throw new AgentException("未配置 API Key：请在 config/mykei-client.toml 中填写 apiKey 后重启游戏。");
+            throw new AgentException("未配置 API Key：请在 KEI OS 设置页或 config/mykei-client.toml 中填写 API Key。");
         }
 
         JsonObject payload = new JsonObject();
@@ -322,7 +345,7 @@ public final class OpenAiClient implements ChatModel {
         if (value == null) {
             return "";
         }
-        String redacted = SecretRedactor.redact(value, apiKey);
+        String redacted = SecretRedactor.redact(value, currentApiKey());
         return redacted.length() > 500 ? redacted.substring(0, 500) : redacted;
     }
 

@@ -16,6 +16,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -195,6 +196,29 @@ class KeiChatControllerTest {
         assertTrue(messages.get(1).content().contains("API Key"));
         exec.shutdown();
         assertTrue(exec.awaitTermination(2, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void apiKeySupplierIsCheckedAtSendTime(@TempDir Path dir) throws Exception {
+        FakeModel model = new FakeModel().then(new ModelResponse("ok", List.of()));
+        ExecutorService exec = preparedExecutor();
+        ToolRegistry registry = new ToolRegistry(dir.resolve("audit"),
+                (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE), 8000);
+        AtomicReference<String> key = new AtomicReference<>("");
+        KeiChatController controller = new KeiChatController(model, new SessionStore(dir.resolve("chats")),
+                registry, exec, 3, key::get);
+        registry.setConfirmationHandler(controller);
+
+        controller.send("before key");
+        assertEquals(0, model.requests.size());
+        assertFalse(controller.isRunning());
+        assertTrue(controller.messages().get(1).content().contains("API Key"));
+
+        key.set("sk-test");
+        controller.send("after key");
+        awaitIdle(controller, exec);
+        assertEquals(1, model.requests.size());
+        assertTrue(controller.messages().stream().anyMatch(m -> "ok".equals(m.content())));
     }
 
     @Test

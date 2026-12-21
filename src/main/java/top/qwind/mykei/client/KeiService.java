@@ -94,7 +94,10 @@ public final class KeiService {
         registry.register(new WebSearchTool(new WebSearchClient(httpClient),
                 KeiConfig.webSearchUrl(), KeiConfig.webSearchMaxResults()));
 
-        ChatModel model = new OpenAiClient(KeiConfig.apiUrl(), apiKey, KeiConfig.model(),
+        ChatModel model = new OpenAiClient(
+                () -> KeiConfig.apiUrl(),
+                () -> KeiConfig.apiKey(),
+                () -> KeiConfig.model(),
                 Duration.ofSeconds(KeiConfig.requestTimeoutSeconds()), new Gson());
         SessionStore store = new SessionStore(gameDir.resolve("mykei").resolve("chats"));
         KeiChatController created = new KeiChatController(
@@ -107,7 +110,7 @@ public final class KeiService {
                     return thread;
                 }),
                 KeiConfig.maxToolRounds(),
-                apiKey);
+                () -> KeiConfig.apiKey());
         registry.setConfirmationHandler(created);
         return created;
     }

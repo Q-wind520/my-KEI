@@ -100,7 +100,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
   - 输入框（支持多行、Enter 发送、Shift+Enter 换行）
   - 会话管理：新建、切换、重命名、删除会话；显示会话列表与当前会话标题；对话持久化到 `mykei/chats/`
   - 状态栏：模型、权限等级、是否接管中、token/请求状态
-  - 设置页：API 地址/Key/模型、权限等级、确认开关、网络搜索开关、主题
+  - 设置页（已实现，`KeiSettingsScreen`，侧栏“设置”按钮进入）：API（DeepSeek 预设只需填 Key；OpenAI 兼容格式填写 URL/Key/模型，保存后立即生效无需重启）、主题颜色（8 个预设色 + `#RRGGBB` 自定义色）、字体尺寸（85/100/115/130%）、自定义字体（默认 Minecraft / 模组内置 Droid Sans Fallback 中文平滑字体；也可继续用资源包覆盖全局默认字体）、关于与赞助（Ko-fi `ko-fi.com/qwqwind520` 与 GitHub 链接）
   - 权限确认卡片：工具名、参数 diff、允许一次/本次会话允许/拒绝
   - 停止按钮 / 紧急停止快捷键（实现时选未占用按键，如 `F9`）
 - **Agent 看不到自己的 UI**：

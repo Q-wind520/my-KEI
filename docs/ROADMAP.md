@@ -31,7 +31,8 @@
 > 侧栏交互与 Markdown（2026-12-21）：右侧三张卡片可分别点击标题展开/收起（带 ▾/▸ 指示与彩色左边条，折叠状态静态保留）；卡片内标签/数值/状态分色显示，KV 命中率带彩色进度条；聊天消息接入轻量 Markdown 渲染（标题、粗体/斜体/删除线、行内代码、链接、列表、引用、代码块、分隔线）；新增 `MarkdownRendererTest` 等，85 个单测通过；`zh_cn` 客户端实测 Markdown 正常显示（粗体/标题/代码着色/列表），点击“玩家实时状态”可折叠卡片并让下方卡片上移。
 > 模组物品教学、FTB 任务书结构化解析与 Monifactory 实测（2026-12-21）：新增 `SnbtParser`/`FtbQuestParser`/`FtbQuestIndex`，`quests.search` 返回结构化任务（标题/章节/分组/描述/任务/奖励/依赖），新增 `quests.chapters` 与 `quests.chapter`（支持 limit/offset 分页），可解析 Monifactory 魔改任务书全部 15 章 902 个任务；`items.info` 增加模组显示名与 tooltip（并从语言文件补齐 Shift 折叠的模组说明，例如 Create 扳手）；`recipes.lookup`/`recipes.usage` 对精确物品 ID 查询只匹配该物品，避免按模组分词误匹配；系统提示引导手持物品与任务书提问。纯净测试实例新增 Create、Farmer's Delight、Mekanism、Waystones(+Balm) 5 个模组，真实 DeepSeek 实测能识别手持 Create 扳手、读出旋转/拆除用途、合成配方与任务书指引；“什么值得做”式提问能读取 15 章魔改任务书并总结 EMI、早期流程、故事背景。Monifactory 独立副本实测（不修改原实例）：KEI 读取 221 个模组、玩家真实背包与完整任务书，给出当前 ULV 进度与下一步（冶炼铁、锻铁工具、钢→LV、蒸汽锅炉/线缆电压规则），并准确解释手持锻铁锭的用途、配方、钢/工具门禁与制作顺序。89 个单测通过。
 > 联网搜索修复与读屏（2026-12-21）：`web.search` 默认改为 Bing RSS 并支持 HTML 兼容、相关性过滤与失败/垃圾结果自动回退（旧 HTML 配置无需改）；新增 `screen.screenshot` 截图当前游戏画面（排除 KEI OS，自动适配视觉模型 `image_url`），真实游戏内已用 `deepseek-flash` 实测准确描述可见场景/手持物品；88 个单测通过。
-> 尚未实现（留待后续）：流式输出、UI 设置页、会话重命名、`/kei stop` 指令、`play`/`operator` 动作与权限接线。
+> KEI OS 设置页（2026-12-21）：侧栏新增“设置”页面；API 页支持 DeepSeek 预设（只需 Key）与 OpenAI 兼容格式（URL/Key/模型），保存后运行时生效无需重启；外观页支持主题预设色/自定义 `#RRGGBB`、字体尺寸（85/100/115/130%）、默认字体与模组内置 Droid Sans Fallback 字体（Apache-2.0）；关于页展示版本/许可证与 Ko-fi/GitHub 链接；92 个单测通过。
+> 尚未实现（留待后续）：流式输出、会话重命名、`/kei stop` 指令、`play`/`operator` 动作与权限接线。
 
 ## M2 — 知识索引与只读工具（已完成核心，2026-12-20）
 

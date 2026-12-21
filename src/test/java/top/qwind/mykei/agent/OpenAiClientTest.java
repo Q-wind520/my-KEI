@@ -128,6 +128,27 @@ class OpenAiClientTest {
     }
 
     @Test
+    void rereadsEndpointKeyAndModelForEachRequest() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        AtomicReference<String> auth = new AtomicReference<>();
+        String base = startServer(200, "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}]}",
+                body, auth, new AtomicInteger());
+        AtomicReference<String> url = new AtomicReference<>(base);
+        AtomicReference<String> key = new AtomicReference<>("key-one");
+        AtomicReference<String> model = new AtomicReference<>("model-one");
+        OpenAiClient client = new OpenAiClient(url::get, key::get, model::get, Duration.ofSeconds(5), new Gson());
+        client.complete(List.of(AgentMessage.user("hi")), List.of(), new AtomicBoolean(false));
+        assertEquals("Bearer key-one", auth.get());
+        assertEquals("model-one", JsonParser.parseString(body.get()).getAsJsonObject().get("model").getAsString());
+
+        key.set("key-two");
+        model.set("model-two");
+        client.complete(List.of(AgentMessage.user("hi")), List.of(), new AtomicBoolean(false));
+        assertEquals("Bearer key-two", auth.get());
+        assertEquals("model-two", JsonParser.parseString(body.get()).getAsJsonObject().get("model").getAsString());
+    }
+
+    @Test
     void redactsApiKeyFromHttpErrors() throws Exception {
         String base = startServer(401, "{\"error\":\"invalid key sk-secret-123\"}",
                 new AtomicReference<>(), new AtomicReference<>(), new AtomicInteger());

@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import top.qwind.mykei.agent.AgentListener;
 import top.qwind.mykei.agent.AgentMessage;
 import top.qwind.mykei.agent.AgentRuntime;
@@ -45,7 +46,7 @@ public final class KeiChatController implements ConfirmationHandler {
     private final ToolRegistry registry;
     private final Executor executor;
     private final AgentRuntime runtime;
-    private final String apiKey;
+    private final Supplier<String> apiKeySupplier;
 
     private final List<ChatSession> sessions = new ArrayList<>();
     private final Map<String, KeiMetricsTracker> metricsBySession = new HashMap<>();
@@ -61,10 +62,15 @@ public final class KeiChatController implements ConfirmationHandler {
 
     public KeiChatController(ChatModel model, SessionStore store, ToolRegistry registry, Executor executor,
                              int maxToolRounds, String apiKey) {
+        this(model, store, registry, executor, maxToolRounds, () -> apiKey);
+    }
+
+    public KeiChatController(ChatModel model, SessionStore store, ToolRegistry registry, Executor executor,
+                             int maxToolRounds, Supplier<String> apiKeySupplier) {
         this.store = store;
         this.registry = registry;
         this.executor = executor;
-        this.apiKey = apiKey == null ? "" : apiKey.trim();
+        this.apiKeySupplier = apiKeySupplier == null ? () -> "" : apiKeySupplier;
         this.runtime = new AgentRuntime(model, registry, maxToolRounds, KeiPrompt.systemPrompt());
         this.sessions.addAll(store.list());
         if (this.sessions.isEmpty()) {
@@ -249,8 +255,9 @@ public final class KeiChatController implements ConfirmationHandler {
         activity = null;
         lastError = null;
         saveQuietly();
-        if (apiKey.isEmpty()) {
-            current.addAssistant("未配置 API Key：请在 config/mykei-client.toml 中填写 apiKey 后重启游戏。", now);
+        String apiKey = apiKeySupplier.get();
+        if (apiKey == null || apiKey.trim().isEmpty()) {
+            current.addAssistant("未配置 API Key：请在 KEI OS 设置页或 config/mykei-client.toml 中填写 API Key。", now);
             saveQuietly();
             return;
         }

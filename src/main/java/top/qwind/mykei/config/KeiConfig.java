@@ -1,6 +1,7 @@
 package top.qwind.mykei.config;
 
 import net.minecraftforge.common.ForgeConfigSpec;
+import net.minecraftforge.fml.config.ModConfig;
 import top.qwind.mykei.tool.PermissionLevel;
 
 public final class KeiConfig {
@@ -9,9 +10,14 @@ public final class KeiConfig {
     public static final String DEFAULT_MODEL = "deepseek-flash";
     public static final String DEFAULT_PERMISSION = PermissionLevel.OBSERVE.id();
     public static final String DEFAULT_WEB_SEARCH_URL = "https://cn.bing.com/search?format=rss&q=%s";
+    public static final String DEFAULT_PROVIDER = "deepseek";
+    public static final String DEFAULT_THEME_COLOR = "#FDA1A0";
+    public static final String DEFAULT_FONT_ID = "default";
+    public static final int DEFAULT_FONT_SIZE = 100;
 
     public static final ForgeConfigSpec SPEC;
 
+    private static final ForgeConfigSpec.ConfigValue<String> API_PROVIDER;
     private static final ForgeConfigSpec.ConfigValue<String> API_URL;
     private static final ForgeConfigSpec.ConfigValue<String> API_KEY;
     private static final ForgeConfigSpec.ConfigValue<String> MODEL;
@@ -22,9 +28,18 @@ public final class KeiConfig {
     private static final ForgeConfigSpec.IntValue MAX_TOOL_RESULT_CHARS;
     private static final ForgeConfigSpec.ConfigValue<String> WEB_SEARCH_URL;
     private static final ForgeConfigSpec.IntValue WEB_SEARCH_MAX_RESULTS;
+    private static final ForgeConfigSpec.ConfigValue<String> THEME_COLOR;
+    private static final ForgeConfigSpec.ConfigValue<String> FONT_ID;
+    private static final ForgeConfigSpec.IntValue FONT_SIZE;
+
+    private static volatile ModConfig activeConfig;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
+        API_PROVIDER = builder
+                .comment("API provider preset: deepseek (only apiKey required) or openai (custom apiUrl/model/key)")
+                .define("apiProvider", DEFAULT_PROVIDER,
+                        value -> value instanceof String s && ("deepseek".equals(s) || "openai".equals(s)));
         API_URL = builder
                 .comment("OpenAI-compatible API base URL")
                 .define("apiUrl", DEFAULT_API_URL);
@@ -56,10 +71,47 @@ public final class KeiConfig {
         WEB_SEARCH_MAX_RESULTS = builder
                 .comment("Maximum web search results returned")
                 .defineInRange("webSearchMaxResults", 5, 1, 10);
+        THEME_COLOR = builder
+                .comment("KEI OS accent color in #RRGGBB format")
+                .define("themeColor", DEFAULT_THEME_COLOR,
+                        value -> value instanceof String s && KeiColors.normalizeHex(s) != null);
+        FONT_ID = builder
+                .comment("KEI OS font: default (Minecraft font) or droid (bundled Droid Sans Fallback with smoother CJK glyphs)")
+                .define("fontId", DEFAULT_FONT_ID,
+                        value -> value instanceof String s && ("default".equals(s) || "droid".equals(s)));
+        FONT_SIZE = builder
+                .comment("KEI OS text scale percentage (80-140)")
+                .defineInRange("fontSize", DEFAULT_FONT_SIZE, 80, 140);
         SPEC = builder.build();
     }
 
     private KeiConfig() {
+    }
+
+    public static void attach(ModConfig config) {
+        if (config != null && config.getType() == ModConfig.Type.CLIENT && config.getSpec() == SPEC) {
+            activeConfig = config;
+        }
+    }
+
+    public static void save() {
+        ModConfig config = activeConfig;
+        if (config != null) {
+            config.save();
+        }
+    }
+
+    public static String apiProvider() {
+        String provider = API_PROVIDER.get();
+        if ("openai".equals(provider)) {
+            return "openai";
+        }
+        String url = apiUrl();
+        String model = model();
+        if (!DEFAULT_API_URL.equals(url) || !DEFAULT_MODEL.equals(model)) {
+            return "openai";
+        }
+        return "deepseek";
     }
 
     public static String apiUrl() {
@@ -100,5 +152,49 @@ public final class KeiConfig {
 
     public static int webSearchMaxResults() {
         return WEB_SEARCH_MAX_RESULTS.get();
+    }
+
+    public static String themeColor() {
+        String value = KeiColors.normalizeHex(THEME_COLOR.get());
+        return value == null ? DEFAULT_THEME_COLOR : value;
+    }
+
+    public static String fontId() {
+        String value = FONT_ID.get();
+        return "droid".equals(value) ? "droid" : "default";
+    }
+
+    public static int fontSize() {
+        return Math.max(80, Math.min(140, FONT_SIZE.get()));
+    }
+
+    public static void updateApi(String provider, String apiUrl, String apiKey, String model) {
+        String normalizedProvider = "openai".equals(provider) ? "openai" : "deepseek";
+        String url = normalizedProvider.equals("deepseek") ? DEFAULT_API_URL
+                : (apiUrl == null || apiUrl.isBlank() ? DEFAULT_API_URL : apiUrl.trim());
+        String modelName = normalizedProvider.equals("deepseek") ? DEFAULT_MODEL
+                : (model == null || model.isBlank() ? DEFAULT_MODEL : model.trim());
+        API_PROVIDER.set(normalizedProvider);
+        API_URL.set(url);
+        API_KEY.set(apiKey == null ? "" : apiKey.trim());
+        MODEL.set(modelName);
+        save();
+    }
+
+    public static void updateThemeColor(String hex) {
+        String normalized = KeiColors.normalizeHex(hex);
+        if (normalized == null) {
+            throw new IllegalArgumentException("Invalid theme color");
+        }
+        THEME_COLOR.set(normalized);
+        save();
+    }
+
+    public static void updateFont(String fontId, int fontSize) {
+        String normalizedFont = "droid".equals(fontId) ? "droid" : "default";
+        int clamped = Math.max(80, Math.min(140, fontSize));
+        FONT_ID.set(normalizedFont);
+        FONT_SIZE.set(clamped);
+        save();
     }
 }

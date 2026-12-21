@@ -96,7 +96,13 @@ class LangFilesTest {
                 "kei.sidebar.system.gpu_label",
                 "kei.sidebar.system.memory_label",
                 "kei.sidebar.system.system_ram_label",
-                "kei.sidebar.system.java_ram_label");
+                "kei.sidebar.system.java_ram_label",
+                "kei.button.settings", "kei.settings.title",
+                "kei.settings.tab.api", "kei.settings.tab.appearance", "kei.settings.tab.about",
+                "kei.settings.provider.deepseek", "kei.settings.provider.openai",
+                "kei.settings.save", "kei.settings.saved",
+                "kei.settings.theme.title", "kei.settings.font.title", "kei.settings.font_size.title",
+                "kei.settings.about.name", "kei.settings.sponsor.kofi");
         for (String key : required) {
             assertTrue(enKeys.contains(key), "en missing " + key);
             assertFalse(en.get(key).getAsString().isBlank(), "en blank " + key);
