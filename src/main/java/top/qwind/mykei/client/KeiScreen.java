@@ -9,6 +9,9 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.util.FormattedCharSequence;
 import org.lwjgl.glfw.GLFW;
 import top.qwind.mykei.config.KeiConfig;
@@ -283,19 +286,68 @@ public final class KeiScreen extends Screen {
         for (SessionMessage message : controller.messages()) {
             String prefix;
             int color;
+            boolean tool;
             if (SessionMessage.ROLE_USER.equals(message.role())) {
                 prefix = I18n.get("kei.chat.prefix.user");
                 color = COLOR_USER;
+                tool = false;
             } else if (SessionMessage.ROLE_ASSISTANT.equals(message.role())) {
                 prefix = I18n.get("kei.chat.prefix.assistant");
                 color = COLOR_ASSISTANT;
+                tool = false;
             } else {
                 prefix = I18n.get("kei.chat.prefix.tool");
                 color = COLOR_TOOL;
+                tool = true;
             }
-            String text = prefix + (message.content() == null ? "" : message.content());
-            for (FormattedCharSequence sequence : this.font.split(Component.literal(text), Math.max(60, chatW - 20))) {
-                lines.add(new ChatLine(sequence, color));
+            String content = message.content() == null ? "" : message.content();
+            int wrapWidth = Math.max(60, chatW - 20);
+            if (tool) {
+                String text = prefix + content;
+                for (FormattedCharSequence sequence : this.font.split(Component.literal(text), wrapWidth)) {
+                    lines.add(new ChatLine(sequence, color));
+                }
+            } else {
+                List<MarkdownRenderer.Line> mdLines = MarkdownRenderer.parse(content);
+                if (mdLines.isEmpty()) {
+                    mdLines = List.of(MarkdownRenderer.Line.blankLine());
+                }
+                boolean firstLine = true;
+                for (MarkdownRenderer.Line mdLine : mdLines) {
+                    if (mdLine.blank()) {
+                        lines.add(new ChatLine(null, color));
+                        continue;
+                    }
+                    MutableComponent rendered = Component.empty();
+                    if (firstLine) {
+                        rendered.append(Component.literal(prefix));
+                        firstLine = false;
+                    }
+                    for (MarkdownRenderer.StyleSpan span : mdLine.spans()) {
+                        Style style = Style.EMPTY;
+                        if (span.bold()) {
+                            style = style.withBold(true);
+                        }
+                        if (span.italic()) {
+                            style = style.withItalic(true);
+                        }
+                        if (span.underline()) {
+                            style = style.withUnderlined(true);
+                        }
+                        if (span.strike()) {
+                            style = style.withStrikethrough(true);
+                        }
+                        if (span.code()) {
+                            style = style.withColor(TextColor.fromRgb(MarkdownRenderer.COLOR_CODE));
+                        } else if (span.color() != -1) {
+                            style = style.withColor(TextColor.fromRgb(span.color()));
+                        }
+                        rendered.append(Component.literal(span.text()).withStyle(style));
+                    }
+                    for (FormattedCharSequence sequence : this.font.split(rendered, wrapWidth)) {
+                        lines.add(new ChatLine(sequence, color));
+                    }
+                }
             }
             lines.add(new ChatLine(null, color));
         }
