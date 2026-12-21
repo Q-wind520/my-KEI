@@ -91,7 +91,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
 
 - 客户端 Screen 覆盖层，名称 `KEI OS`；`/kei` 注册为客户端命令，`Shift+F8` 注册为 Forge `KeyMapping` 默认绑定（`KeyConflictContext.IN_GAME` + `KeyModifier.SHIFT` + F8）；两种方式都直接打开界面，不发送到服务端。
 - 界面 i18n：所有 UI 文案、状态与按键名称通过 `assets/mykei/lang/en_us.json` / `zh_cn.json` 跟随 Minecraft 客户端语言切换（品牌名 `KEI OS` 及模型名除外）。
-- 主题与布局：主题强调色 `#FDA1A0`（暖深色底 + 粉色强调）；除左侧会话栏与中间聊天区外，右侧边栏包含：
+- 主题与布局：主题强调色 `#FDA1A0`（暖深色底 + 粉色强调），聊天消息支持 Markdown 渲染（标题、粗体、斜体、删除线、行内代码、链接、无序/有序列表、引用、代码块、分隔线；不渲染 `**` 等原始符号）。除左侧会话栏与中间聊天区外，右侧边栏为三张可独立点击展开/收起的卡片（折叠状态跨界面重开保留），使用不同颜色区分标签、数值与状态，并对 KV 命中率显示彩色进度条：
   - 状态栏：上下文长度（估算 tokens/消息数/字符数）、KV 缓存命中率、轮次统计（平均 token 速率、平均用时、平均 TTFT、已测轮数）、上下文来源（对话/工具/系统提示计数）；
   - 玩家实时状态：生命/吸收/护甲/饱食、背包格数与物品数/手持物品、位置/维度/朝向/偏航俯仰；
   - 游戏资源占用：FPS、TPS、在线人数、CPU 型号/核心数/负载、GPU 型号、系统内存与 Java 堆占用。
