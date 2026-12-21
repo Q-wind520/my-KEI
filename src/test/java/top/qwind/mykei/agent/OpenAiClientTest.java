@@ -131,6 +131,36 @@ class OpenAiClientTest {
     }
 
     @Test
+    void parsesUsageTokensAndCacheHitTokens() throws Exception {
+        String reply = """
+                {"choices":[{"message":{"role":"assistant","content":"hi"}}],
+                 "usage":{"prompt_tokens":120,"completion_tokens":30,"prompt_cache_hit_tokens":100,"prompt_cache_miss_tokens":20}}
+                """;
+        String base = startServer(200, reply, new AtomicReference<>(), new AtomicReference<>(), new AtomicInteger());
+        OpenAiClient client = new OpenAiClient(base, "key", "m", Duration.ofSeconds(5), new Gson());
+        ModelResponse response = client.complete(List.of(AgentMessage.user("hi")), List.of(), new AtomicBoolean(false));
+        assertEquals(120, response.usage().promptTokens());
+        assertEquals(30, response.usage().completionTokens());
+        assertEquals(100, response.usage().cacheHitTokens());
+        assertEquals(20, response.usage().cacheMissTokens());
+    }
+
+    @Test
+    void parsesOpenAiCachedTokensDetailsAsFallback() throws Exception {
+        String reply = """
+                {"choices":[{"message":{"role":"assistant","content":"hi"}}],
+                 "usage":{"prompt_tokens":80,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":60}}}
+                """;
+        String base = startServer(200, reply, new AtomicReference<>(), new AtomicReference<>(), new AtomicInteger());
+        OpenAiClient client = new OpenAiClient(base, "key", "m", Duration.ofSeconds(5), new Gson());
+        ModelResponse response = client.complete(List.of(AgentMessage.user("hi")), List.of(), new AtomicBoolean(false));
+        assertEquals(80, response.usage().promptTokens());
+        assertEquals(10, response.usage().completionTokens());
+        assertEquals(60, response.usage().cacheHitTokens());
+        assertEquals(20, response.usage().cacheMissTokens());
+    }
+
+    @Test
     void sanitizesDottedToolNamesForOpenAiCompatibility() throws Exception {
         String reply = """
                 {"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[

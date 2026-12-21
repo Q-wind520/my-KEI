@@ -137,6 +137,14 @@ class KeiChatControllerTest {
         String sessionId = controller.currentSession().id();
         ChatSession reloaded = new SessionStore(dir.resolve("chats")).load(sessionId).orElseThrow();
         assertEquals(3, reloaded.messages().size());
+        KeiMetricsTracker.TurnStats stats = controller.metrics();
+        assertEquals(2, stats.historyMessages());
+        assertEquals(1, stats.userMessages());
+        assertEquals(1, stats.assistantMessages());
+        assertEquals(1, stats.toolMessages());
+        assertTrue(stats.estimatedContextTokens() > 0);
+        assertEquals(1, stats.measuredTurns());
+        assertTrue(stats.completionTokens() > 0);
     }
 
     @Test

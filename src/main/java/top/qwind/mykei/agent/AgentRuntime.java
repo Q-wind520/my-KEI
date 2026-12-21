@@ -26,6 +26,11 @@ public final class AgentRuntime {
     public AgentTurnResult run(List<AgentMessage> history, String userMessage, PermissionLevel permission,
                                AtomicBoolean cancelled, AgentListener listener) {
         AgentListener events = listener == null ? AgentListener.NOOP : listener;
+        long turnStart = System.nanoTime();
+        long firstResponseMs = 0;
+        int modelCalls = 0;
+        long totalModelNs = 0;
+        TokenUsage totalUsage = TokenUsage.ZERO;
         try {
             if (isCancelled(cancelled)) {
                 return AgentTurnResult.cancelledResult();
@@ -50,29 +55,42 @@ public final class AgentRuntime {
             int toolRounds = 0;
             while (true) {
                 if (isCancelled(cancelled)) {
-                    return AgentTurnResult.cancelledResult();
+                    return cancelledMetrics(turnStart, firstResponseMs, modelCalls, totalUsage, totalModelNs);
                 }
+                long callStart = System.nanoTime();
                 ModelResponse response = model.complete(working, registry.schemas(), cancelled);
+                long callNs = System.nanoTime() - callStart;
+                totalModelNs += callNs;
+                modelCalls++;
+                if (modelCalls == 1) {
+                    firstResponseMs = callNs / 1_000_000L;
+                }
+                if (response != null) {
+                    totalUsage = totalUsage.plus(response.usage());
+                }
                 if (isCancelled(cancelled)) {
-                    return AgentTurnResult.cancelledResult();
+                    return cancelledMetrics(turnStart, firstResponseMs, modelCalls, totalUsage, totalModelNs);
                 }
                 if (response == null) {
-                    return AgentTurnResult.failure("模型没有返回响应", trace);
+                    return failureMetrics("模型没有返回响应", trace, turnStart, firstResponseMs, modelCalls,
+                            totalUsage, totalModelNs);
                 }
                 List<ToolCall> calls = response.toolCalls();
                 if (calls.isEmpty()) {
                     String content = response.content() == null ? "" : response.content();
                     notifyAssistant(events, content);
-                    return AgentTurnResult.success(content, trace);
+                    return AgentTurnResult.successWithMetrics(content, trace, elapsedMs(turnStart), firstResponseMs,
+                            modelCalls, totalUsage, totalModelNs / 1_000_000L);
                 }
                 if (toolRounds >= maxToolRounds) {
-                    return AgentTurnResult.failure("已达到最大工具调用轮数（" + maxToolRounds + "），已停止继续调用工具。", trace);
+                    return failureMetrics("已达到最大工具调用轮数（" + maxToolRounds + "），已停止继续调用工具。", trace,
+                            turnStart, firstResponseMs, modelCalls, totalUsage, totalModelNs);
                 }
                 toolRounds++;
                 working.add(AgentMessage.assistantToolCalls(response.content(), calls));
                 for (ToolCall call : calls) {
                     if (isCancelled(cancelled)) {
-                        return AgentTurnResult.cancelledResult();
+                        return cancelledMetrics(turnStart, firstResponseMs, modelCalls, totalUsage, totalModelNs);
                     }
                     notifyToolCall(events, call);
                     ToolResult result = executeTool(call, permission, cancelled);
@@ -83,16 +101,33 @@ public final class AgentRuntime {
             }
         } catch (AgentException e) {
             if (isCancelled(cancelled)) {
-                return AgentTurnResult.cancelledResult();
+                return cancelledMetrics(turnStart, firstResponseMs, modelCalls, totalUsage, totalModelNs);
             }
             String message = e.getMessage() == null ? "Agent 请求失败" : e.getMessage();
             notifyError(events, message);
-            return AgentTurnResult.failure(message);
+            return failureMetrics(message, List.of(), turnStart, firstResponseMs, modelCalls, totalUsage, totalModelNs);
         } catch (Exception e) {
             String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             notifyError(events, message);
-            return AgentTurnResult.failure(message);
+            return failureMetrics(message, List.of(), turnStart, firstResponseMs, modelCalls, totalUsage, totalModelNs);
         }
+    }
+
+    private static long elapsedMs(long startNanos) {
+        return (System.nanoTime() - startNanos) / 1_000_000L;
+    }
+
+    private static AgentTurnResult cancelledMetrics(long turnStart, long firstResponseMs, int modelCalls,
+                                                   TokenUsage usage, long modelNs) {
+        return AgentTurnResult.cancelledWithMetrics(elapsedMs(turnStart), firstResponseMs, modelCalls,
+                usage, modelNs / 1_000_000L);
+    }
+
+    private static AgentTurnResult failureMetrics(String error, List<String> trace, long turnStart,
+                                                  long firstResponseMs, int modelCalls, TokenUsage usage,
+                                                  long modelNs) {
+        return AgentTurnResult.failureWithMetrics(error, trace, elapsedMs(turnStart), firstResponseMs, modelCalls,
+                usage, modelNs / 1_000_000L);
     }
 
     private ToolResult executeTool(ToolCall call, PermissionLevel permission, AtomicBoolean cancelled) {

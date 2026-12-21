@@ -243,7 +243,44 @@ public final class OpenAiClient implements ChatModel {
                 calls.add(new ToolCall(id, internalName, arguments));
             }
         }
-        return new ModelResponse(content, calls);
+        return new ModelResponse(content, calls, parseUsage(root));
+    }
+
+    private static TokenUsage parseUsage(JsonObject root) {
+        if (!root.has("usage") || !root.get("usage").isJsonObject()) {
+            return TokenUsage.ZERO;
+        }
+        JsonObject usage = root.getAsJsonObject("usage");
+        int prompt = intOr(usage, "prompt_tokens", 0);
+        int completion = intOr(usage, "completion_tokens", 0);
+        int hit = -1;
+        if (usage.has("prompt_cache_hit_tokens")) {
+            hit = intOr(usage, "prompt_cache_hit_tokens", 0);
+        } else if (usage.has("prompt_tokens_details") && usage.get("prompt_tokens_details").isJsonObject()) {
+            hit = intOr(usage.getAsJsonObject("prompt_tokens_details"), "cached_tokens", 0);
+        }
+        if (hit < 0) {
+            hit = 0;
+        }
+        int miss = -1;
+        if (usage.has("prompt_cache_miss_tokens")) {
+            miss = intOr(usage, "prompt_cache_miss_tokens", -1);
+        }
+        if (miss < 0) {
+            miss = Math.max(0, prompt - hit);
+        }
+        return new TokenUsage(prompt, completion, hit, miss);
+    }
+
+    private static int intOr(JsonObject object, String key, int fallback) {
+        if (!object.has(key) || object.get(key).isJsonNull()) {
+            return fallback;
+        }
+        try {
+            return object.get(key).getAsInt();
+        } catch (RuntimeException e) {
+            return fallback;
+        }
     }
 
     private String sanitize(String value) {

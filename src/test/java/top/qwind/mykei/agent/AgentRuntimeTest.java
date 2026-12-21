@@ -117,6 +117,26 @@ class AgentRuntimeTest {
     }
 
     @Test
+    void aggregatesUsageTimingAndFirstResponseMetrics(@TempDir Path dir) {
+        FakeModel model = new FakeModel()
+                .then(new ModelResponse(null, List.of(new ToolCall("c1", "echo", "{}")), new TokenUsage(100, 15, 70, 30)))
+                .then(new ModelResponse("final", List.of(), new TokenUsage(150, 25, 100, 50)));
+        ToolRegistry registry = registry(dir, tool("echo", PermissionLevel.OBSERVE,
+                args -> ToolResult.ok(new JsonPrimitive("ok"))));
+        AgentRuntime runtime = new AgentRuntime(model, registry, 3, "sys");
+        AgentTurnResult result = runtime.run(List.of(), "question", PermissionLevel.OBSERVE, new AtomicBoolean(false), null);
+        assertNull(result.error());
+        assertEquals(2, result.modelCalls());
+        assertEquals(250, result.usage().promptTokens());
+        assertEquals(40, result.usage().completionTokens());
+        assertEquals(170, result.usage().cacheHitTokens());
+        assertEquals(80, result.usage().cacheMissTokens());
+        assertTrue(result.durationMs() >= 0);
+        assertTrue(result.firstResponseMs() >= 0);
+        assertTrue(result.modelDurationMs() >= 0);
+    }
+
+    @Test
     void handlesMultipleToolCallsInOneResponse(@TempDir Path dir) {
         FakeModel model = new FakeModel()
                 .then(new ModelResponse("thinking", List.of(

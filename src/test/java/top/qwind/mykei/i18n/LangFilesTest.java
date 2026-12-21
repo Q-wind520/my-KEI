@@ -49,7 +49,16 @@ class LangFilesTest {
                 "kei.input.hint", "kei.input.placeholder",
                 "kei.button.send", "kei.button.stop", "kei.button.new_chat", "kei.button.delete_chat",
                 "kei.confirm.title", "kei.button.allow_once", "kei.button.allow_session",
-                "kei.button.once", "kei.button.session", "kei.button.deny");
+                "kei.button.once", "kei.button.session", "kei.button.deny",
+                "kei.sidebar.status", "kei.sidebar.player", "kei.sidebar.system",
+                "kei.status.context", "kei.status.kv", "kei.status.kv_empty",
+                "kei.status.turns", "kei.status.sources",
+                "kei.sidebar.not_in_world", "kei.sidebar.not_available", "kei.sidebar.empty",
+                "kei.player.name", "kei.player.vitals", "kei.player.inventory",
+                "kei.player.position", "kei.player.view",
+                "kei.direction.north", "kei.direction.south", "kei.direction.east",
+                "kei.direction.west", "kei.direction.up", "kei.direction.down",
+                "kei.system.game", "kei.system.cpu", "kei.system.gpu", "kei.system.memory");
         for (String key : required) {
             assertTrue(enKeys.contains(key), "en missing " + key);
             assertFalse(en.get(key).getAsString().isBlank(), "en blank " + key);

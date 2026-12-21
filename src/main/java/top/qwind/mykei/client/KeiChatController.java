@@ -3,7 +3,9 @@ package top.qwind.mykei.client;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -46,6 +48,7 @@ public final class KeiChatController implements ConfirmationHandler {
     private final String apiKey;
 
     private final List<ChatSession> sessions = new ArrayList<>();
+    private final Map<String, KeiMetricsTracker> metricsBySession = new HashMap<>();
     private ChatSession current;
     private final List<String> toolEvents = new ArrayList<>();
     private volatile boolean running;
@@ -91,6 +94,18 @@ public final class KeiChatController implements ConfirmationHandler {
 
     public synchronized List<String> toolEvents() {
         return List.copyOf(toolEvents);
+    }
+
+    public synchronized KeiMetricsTracker.TurnStats metrics() {
+        String systemPrompt = KeiPrompt.systemPrompt();
+        if (current == null) {
+            return new KeiMetricsTracker().stats(null, systemPrompt);
+        }
+        return trackerFor(current.id()).stats(current, systemPrompt);
+    }
+
+    private KeiMetricsTracker trackerFor(String sessionId) {
+        return metricsBySession.computeIfAbsent(sessionId, id -> new KeiMetricsTracker());
     }
 
     public boolean isRunning() {
@@ -204,6 +219,7 @@ public final class KeiChatController implements ConfirmationHandler {
             return false;
         }
         sessions.removeIf(session -> id.equals(session.id()));
+        metricsBySession.remove(id);
         if (sessions.isEmpty()) {
             try {
                 sessions.add(store.create());
@@ -311,6 +327,7 @@ public final class KeiChatController implements ConfirmationHandler {
                     } else {
                         sessionRef.addAssistant(result.content(), now);
                     }
+                    trackerFor(sessionRef.id()).recordTurn(result, result.content() == null ? 0 : result.content().length());
                     saveQuietly();
                 }
             }
