@@ -33,13 +33,48 @@ public final class KeiScreen extends Screen {
     private static final int COLOR_CARD = 0xFF2D1A20;
     private static final int COLOR_CARD_BORDER = 0xFFFDA1A0;
     private static final int COLOR_CARD_TITLE = 0xFFFFC8C6;
+    private static final int COLOR_CARD_BG = 0xFF1B1318;
+    private static final int COLOR_CARD_OUTLINE = 0xFF4A2E38;
+    private static final int INFO_PINK = 0xFFFDA1A0;
+    private static final int INFO_CYAN = 0xFF9ADCF0;
+    private static final int INFO_GREEN = 0xFF9FE3B0;
+    private static final int INFO_AMBER = 0xFFF5CE86;
+    private static final int INFO_LAVENDER = 0xFFC9B6FF;
+    private static final int INFO_BLUE = 0xFF8FB8FF;
+    private static final int INFO_ORANGE = 0xFFFFB58F;
+    private static final int INFO_PURPLE = 0xFFD7A6FF;
+    private static final int INFO_RED = 0xFFFF8C8C;
     private static final int ROW_H = 22;
     private static final int LINE_H = 11;
+
+    private static boolean statusExpanded = true;
+    private static boolean playerExpanded = true;
+    private static boolean systemExpanded = true;
 
     private record SessionRow(int x, int y, int w, int h, String id) {
     }
 
     private record ChatLine(FormattedCharSequence sequence, int color) {
+    }
+
+    private record SectionHit(int x, int y, int w, int h, int section) {
+    }
+
+    private record Span(String text, int color) {
+    }
+
+    private record CardLine(List<Span> spans, boolean spacerFlag, double progress, int progressColor) {
+        static CardLine text(List<Span> spans) {
+            return new CardLine(List.copyOf(spans), false, -1, 0);
+        }
+
+        static CardLine spacer() {
+            return new CardLine(List.of(), true, -1, 0);
+        }
+
+        static CardLine bar(double progress, int color) {
+            return new CardLine(List.of(), false, Math.max(0, Math.min(1, progress)), color);
+        }
     }
 
     private KeiChatController controller;
@@ -53,6 +88,7 @@ public final class KeiScreen extends Screen {
     private Button denyButton;
 
     private final List<SessionRow> sessionRows = new ArrayList<>();
+    private final List<SectionHit> sectionHits = new ArrayList<>();
     private final KeiSidebarCollector sidebarCollector = new KeiSidebarCollector();
     private int scrollOffset;
     private int maxScroll;
@@ -307,96 +343,273 @@ public final class KeiScreen extends Screen {
         }
         KeiSidebarCollector.Snapshot snapshot = sidebarCollector.sample();
         KeiMetricsTracker.TurnStats stats = controller == null ? null : controller.metrics();
-        int textX = rightStart + 8;
-        int textW = Math.max(40, rightSidebarW - 16);
-        int y = 36;
+        sectionHits.clear();
         graphics.enableScissor(rightStart, 31, this.width, this.height - 4);
-        y = drawSectionHeader(graphics, I18n.get("kei.sidebar.status"), textX, y, textW);
-        if (stats != null) {
-            y = drawWrapped(graphics, I18n.get("kei.status.context", stats.estimatedContextTokens(),
-                    stats.historyMessages(), stats.contextChars()), textX, y, textW, COLOR_TEXT);
-            int denom = stats.cacheHitTokens() + stats.cacheMissTokens();
-            if (denom > 0) {
-                String pct = String.format(Locale.ROOT, "%.1f", stats.cacheHitRate() * 100.0);
-                y = drawWrapped(graphics, I18n.get("kei.status.kv", pct, stats.cacheHitTokens(), denom),
-                        textX, y, textW, COLOR_TEXT);
-            } else {
-                y = drawWrapped(graphics, I18n.get("kei.status.kv_empty"), textX, y, textW, COLOR_MUTED);
-            }
-            String rate = String.format(Locale.ROOT, "%.1f", stats.avgTokensPerSecond());
-            String duration = String.format(Locale.ROOT, "%.1f", stats.avgDurationMs() / 1000.0);
-            String ttft = String.format(Locale.ROOT, "%.0f", stats.avgTtftMs());
-            y = drawWrapped(graphics, I18n.get("kei.status.turns", rate, duration, ttft, stats.measuredTurns()),
-                    textX, y, textW, COLOR_TEXT);
-            y = drawWrapped(graphics, I18n.get("kei.status.sources", stats.historyMessages(),
-                    stats.userMessages(), stats.assistantMessages(), stats.toolMessages()), textX, y, textW, COLOR_MUTED);
-        }
-        y += 4;
-        y = drawSectionHeader(graphics, I18n.get("kei.sidebar.player"), textX, y, textW);
-        KeiSidebarCollector.PlayerStatus player = snapshot.player();
-        if (!player.inWorld()) {
-            y = drawWrapped(graphics, I18n.get("kei.sidebar.not_in_world"), textX, y, textW, COLOR_MUTED);
-        } else {
-            y = drawWrapped(graphics, I18n.get("kei.player.name", player.name()), textX, y, textW, COLOR_MUTED);
-            y = drawWrapped(graphics, I18n.get("kei.player.vitals",
-                    formatNumber(player.health()), formatNumber(player.maxHealth()),
-                    formatNumber(player.absorption()), player.armor(), player.food()), textX, y, textW, COLOR_TEXT);
-            String selected = player.selectedItem() == null || player.selectedItem().isBlank()
-                    ? I18n.get("kei.sidebar.empty") : player.selectedItem();
-            y = drawWrapped(graphics, I18n.get("kei.player.inventory", player.usedSlots(), player.totalSlots(),
-                    player.totalItems(), selected), textX, y, textW, COLOR_TEXT);
-            y = drawWrapped(graphics, I18n.get("kei.player.position",
-                    coordinate(player.x()), coordinate(player.y()), coordinate(player.z()), player.dimension()),
-                    textX, y, textW, COLOR_TEXT);
-            String facingKey = "kei.direction." + player.facing();
-            String facing = I18n.exists(facingKey) ? I18n.get(facingKey) : player.facing();
-            y = drawWrapped(graphics, I18n.get("kei.player.view", facing,
-                    coordinate(player.yaw()), coordinate(player.pitch())), textX, y, textW, COLOR_TEXT);
-        }
-        y += 4;
-        y = drawSectionHeader(graphics, I18n.get("kei.sidebar.system"), textX, y, textW);
-        KeiSidebarCollector.SystemStatus system = snapshot.system();
-        String na = I18n.get("kei.sidebar.not_available");
-        String tpsText = system.tps() < 0 ? na : String.format(Locale.ROOT, "%.1f", system.tps());
-        y = drawWrapped(graphics, I18n.get("kei.system.game", system.fps(), tpsText, system.onlinePlayers()),
-                textX, y, textW, COLOR_TEXT);
-        String loadText = system.cpuLoadPercent() < 0
-                ? na : String.format(Locale.ROOT, "%.0f%%", system.cpuLoadPercent());
-        y = drawWrapped(graphics, I18n.get("kei.system.cpu", system.cpuName(), system.cpuCores(), loadText),
-                textX, y, textW, COLOR_TEXT);
-        y = drawWrapped(graphics, I18n.get("kei.system.gpu", system.gpuName()), textX, y, textW, COLOR_TEXT);
-        String ramPercent = system.systemRamTotal() > 0
-                ? String.format(Locale.ROOT, "%.0f", system.systemRamUsed() * 100.0 / system.systemRamTotal())
-                : na;
-        y = drawWrapped(graphics, I18n.get("kei.system.memory",
-                KeiSidebarCollector.formatBytes(system.systemRamUsed()),
-                KeiSidebarCollector.formatBytes(system.systemRamTotal()), ramPercent,
-                KeiSidebarCollector.formatBytes(system.javaUsed()),
-                KeiSidebarCollector.formatBytes(system.javaMax())), textX, y, textW, COLOR_TEXT);
+        int cardX = rightStart + 4;
+        int cardW = Math.max(60, rightSidebarW - 8);
+        int textW = Math.max(32, cardW - 14);
+        int y = 36;
+        y = renderCard(graphics, 0, cardX, y, cardW, I18n.get("kei.sidebar.status"), INFO_PINK,
+                statusExpanded, buildStatusLines(stats, textW));
+        y += 6;
+        y = renderCard(graphics, 1, cardX, y, cardW, I18n.get("kei.sidebar.player"), INFO_GREEN,
+                playerExpanded, buildPlayerLines(snapshot.player(), textW));
+        y += 6;
+        y = renderCard(graphics, 2, cardX, y, cardW, I18n.get("kei.sidebar.system"), INFO_BLUE,
+                systemExpanded, buildSystemLines(snapshot.system(), textW));
         graphics.disableScissor();
     }
 
-    private int drawSectionHeader(GuiGraphics graphics, String title, int x, int y, int width) {
-        if (y + LINE_H > this.height - 6) {
-            return y;
+    private int renderCard(GuiGraphics graphics, int section, int x, int y, int w, String title, int accent,
+                           boolean expanded, List<CardLine> lines) {
+        int headerH = 16;
+        int contentHeight = 0;
+        if (expanded) {
+            for (CardLine line : lines) {
+                contentHeight += line.spacerFlag() ? 3 : (line.progress() >= 0 ? 8 : LINE_H);
+            }
         }
-        graphics.drawString(this.font, title, x, y, COLOR_ACCENT, true);
-        graphics.fill(x, y + LINE_H - 1, x + width, y + LINE_H, COLOR_BORDER);
-        return y + LINE_H + 2;
+        int height = headerH + (expanded ? contentHeight + 6 : 0);
+        graphics.fill(x, y, x + w, y + height, COLOR_CARD_BG);
+        drawOutline(graphics, x, y, w, height, COLOR_CARD_OUTLINE);
+        graphics.fill(x, y, x + 3, y + height, accent);
+        String arrow = expanded ? "▾" : "▸";
+        graphics.drawString(this.font, arrow + " " + title, x + 8, y + 4, accent, true);
+        if (expanded) {
+            int yy = y + headerH;
+            for (CardLine line : lines) {
+                if (line.spacerFlag()) {
+                    yy += 3;
+                    continue;
+                }
+                if (line.progress() >= 0) {
+                    int barX = x + 7;
+                    int barW = Math.max(10, w - 14);
+                    int barY = yy + 1;
+                    graphics.fill(barX, barY, barX + barW, barY + 4, 0xFF2D2228);
+                    int filled = (int) Math.round(barW * line.progress());
+                    if (filled > 0) {
+                        graphics.fill(barX, barY, barX + filled, barY + 4, line.progressColor());
+                    }
+                    yy += 8;
+                    continue;
+                }
+                int tx = x + 7;
+                for (Span span : line.spans()) {
+                    graphics.drawString(this.font, span.text(), tx, yy, span.color());
+                    tx += this.font.width(span.text());
+                }
+                yy += LINE_H;
+            }
+        }
+        sectionHits.add(new SectionHit(x, y, w, headerH, section));
+        return y + height;
     }
 
-    private int drawWrapped(GuiGraphics graphics, String text, int x, int y, int width, int color) {
-        if (text == null || text.isEmpty()) {
-            return y;
+    private static void drawOutline(GuiGraphics graphics, int x, int y, int w, int h, int color) {
+        graphics.fill(x, y, x + w, y + 1, color);
+        graphics.fill(x, y + h - 1, x + w, y + h, color);
+        graphics.fill(x, y, x + 1, y + h, color);
+        graphics.fill(x + w - 1, y, x + w, y + h, color);
+    }
+
+    private static Span span(String text, int color) {
+        return new Span(text == null ? "" : text, color);
+    }
+
+    private static void addParagraph(List<CardLine> lines, List<Span> spans, int width, KeiScreen screen) {
+        if (!lines.isEmpty()) {
+            lines.add(CardLine.spacer());
         }
-        for (FormattedCharSequence sequence : this.font.split(Component.literal(text), Math.max(24, width))) {
-            if (y + LINE_H > this.height - 4) {
-                return y;
+        lines.addAll(screen.wrapSpans(spans, width));
+    }
+
+    private List<CardLine> wrapSpans(List<Span> spans, int maxWidth) {
+        List<CardLine> result = new ArrayList<>();
+        List<Span> current = new ArrayList<>();
+        int currentWidth = 0;
+        for (Span span : spans) {
+            String text = span.text();
+            StringBuilder chunk = new StringBuilder();
+            for (int i = 0; i < text.length(); ) {
+                int cp = text.codePointAt(i);
+                String ch = new String(Character.toChars(cp));
+                i += Character.charCount(cp);
+                int w = this.font.width(ch);
+                if (currentWidth + w > maxWidth && currentWidth > 0) {
+                    if (chunk.length() > 0) {
+                        current.add(span(chunk.toString(), span.color()));
+                        chunk.setLength(0);
+                    }
+                    result.add(CardLine.text(current));
+                    current = new ArrayList<>();
+                    currentWidth = 0;
+                }
+                chunk.append(ch);
+                currentWidth += w;
             }
-            graphics.drawString(this.font, sequence, x, y, color);
-            y += LINE_H;
+            if (chunk.length() > 0) {
+                current.add(span(chunk.toString(), span.color()));
+            }
         }
-        return y;
+        if (!current.isEmpty() || result.isEmpty()) {
+            result.add(CardLine.text(current));
+        }
+        return result;
+    }
+
+    private List<CardLine> buildStatusLines(KeiMetricsTracker.TurnStats stats, int width) {
+        List<CardLine> lines = new ArrayList<>();
+        if (stats == null) {
+            return lines;
+        }
+        addParagraph(lines, List.of(
+                span(I18n.get("kei.sidebar.context.label"), INFO_PINK),
+                span(I18n.get("kei.sidebar.context.value", stats.estimatedContextTokens(),
+                        stats.historyMessages(), stats.contextChars()), INFO_CYAN)), width, this);
+        int denom = stats.cacheHitTokens() + stats.cacheMissTokens();
+        if (denom > 0) {
+            double rate = stats.cacheHitRate();
+            int color = rate >= 0.5 ? INFO_GREEN : rate > 0 ? INFO_AMBER : INFO_RED;
+            String pct = String.format(Locale.ROOT, "%.1f", rate * 100.0);
+            addParagraph(lines, List.of(
+                    span(I18n.get("kei.sidebar.kv.label"), INFO_PINK),
+                    span(I18n.get("kei.sidebar.kv.value", pct, stats.cacheHitTokens(), denom), color)), width, this);
+            lines.add(CardLine.bar(rate, color));
+        } else {
+            addParagraph(lines, List.of(
+                    span(I18n.get("kei.sidebar.kv.label"), INFO_PINK),
+                    span(I18n.get("kei.sidebar.kv.empty"), COLOR_MUTED)), width, this);
+        }
+        String rate = String.format(Locale.ROOT, "%.1f", stats.avgTokensPerSecond());
+        String duration = String.format(Locale.ROOT, "%.1f", stats.avgDurationMs() / 1000.0);
+        String ttft = String.format(Locale.ROOT, "%.0f", stats.avgTtftMs());
+        addParagraph(lines, List.of(
+                span(I18n.get("kei.sidebar.turns.label"), INFO_PINK),
+                span(I18n.get("kei.sidebar.turns.speed", rate), INFO_CYAN),
+                span(" · ", COLOR_MUTED),
+                span(I18n.get("kei.sidebar.turns.duration", duration), INFO_LAVENDER),
+                span(" · ", COLOR_MUTED),
+                span(I18n.get("kei.sidebar.turns.ttft", ttft), INFO_AMBER),
+                span(" · ", COLOR_MUTED),
+                span(I18n.get("kei.sidebar.turns.count", stats.measuredTurns()), INFO_PINK)), width, this);
+        addParagraph(lines, List.of(
+                span(I18n.get("kei.sidebar.sources.label"), INFO_PINK),
+                span(I18n.get("kei.sidebar.sources.chat", stats.historyMessages()), INFO_BLUE),
+                span(" (", COLOR_MUTED),
+                span(I18n.get("kei.sidebar.sources.user", stats.userMessages()), INFO_CYAN),
+                span(" / ", COLOR_MUTED),
+                span(I18n.get("kei.sidebar.sources.assistant", stats.assistantMessages()), INFO_PINK),
+                span(") · ", COLOR_MUTED),
+                span(I18n.get("kei.sidebar.sources.tools", stats.toolMessages()), INFO_AMBER),
+                span(" · ", COLOR_MUTED),
+                span(I18n.get("kei.sidebar.sources.system"), COLOR_MUTED)), width, this);
+        return lines;
+    }
+
+    private List<CardLine> buildPlayerLines(KeiSidebarCollector.PlayerStatus player, int width) {
+        List<CardLine> lines = new ArrayList<>();
+        if (!player.inWorld()) {
+            addParagraph(lines, List.of(span(I18n.get("kei.sidebar.not_in_world"), COLOR_MUTED)), width, this);
+            return lines;
+        }
+        addParagraph(lines, List.of(
+                span(I18n.get("kei.sidebar.player.name_label"), INFO_PINK),
+                span(player.name(), INFO_GREEN)), width, this);
+        double ratio = player.maxHealth() > 0 ? player.health() / player.maxHealth() : 0;
+        int healthColor = ratio >= 0.6 ? INFO_GREEN : ratio >= 0.3 ? INFO_AMBER : INFO_RED;
+        addParagraph(lines, List.of(
+                span(I18n.get("kei.sidebar.player.health_label"), INFO_PINK),
+                span(formatNumber(player.health()) + "/" + formatNumber(player.maxHealth()), healthColor),
+                span(I18n.get("kei.sidebar.player.absorption", formatNumber(player.absorption())), INFO_CYAN),
+                span(" · ", COLOR_MUTED),
+                span(I18n.get("kei.sidebar.player.armor_label"), INFO_PINK),
+                span(Integer.toString(player.armor()), INFO_BLUE),
+                span(" · ", COLOR_MUTED),
+                span(I18n.get("kei.sidebar.player.food_label"), INFO_PINK),
+                span(player.food() + "/20", INFO_ORANGE)), width, this);
+        String selected = player.selectedItem() == null || player.selectedItem().isBlank()
+                ? I18n.get("kei.sidebar.empty") : player.selectedItem();
+        addParagraph(lines, List.of(
+                span(I18n.get("kei.sidebar.player.inventory_label"), INFO_PINK),
+                span(I18n.get("kei.sidebar.player.slots_value", player.usedSlots(), player.totalSlots()), INFO_CYAN),
+                span(" · ", COLOR_MUTED),
+                span(I18n.get("kei.sidebar.player.items_value", player.totalItems()), INFO_GREEN),
+                span(" · ", COLOR_MUTED),
+                span(I18n.get("kei.sidebar.player.held_label"), INFO_PINK),
+                span(selected, INFO_AMBER)), width, this);
+        addParagraph(lines, List.of(
+                span(I18n.get("kei.sidebar.player.position_label"), INFO_PINK),
+                span(coordinate(player.x()) + ", " + coordinate(player.y()) + ", " + coordinate(player.z()), INFO_CYAN),
+                span(" · ", COLOR_MUTED),
+                span(player.dimension(), INFO_LAVENDER)), width, this);
+        String facingKey = "kei.direction." + player.facing();
+        String facing = I18n.exists(facingKey) ? I18n.get(facingKey) : player.facing();
+        addParagraph(lines, List.of(
+                span(I18n.get("kei.sidebar.player.view_label"), INFO_PINK),
+                span(facing, INFO_AMBER),
+                span(" · ", COLOR_MUTED),
+                span(I18n.get("kei.sidebar.player.angles", coordinate(player.yaw()), coordinate(player.pitch())),
+                        COLOR_MUTED)), width, this);
+        return lines;
+    }
+
+    private List<CardLine> buildSystemLines(KeiSidebarCollector.SystemStatus system, int width) {
+        List<CardLine> lines = new ArrayList<>();
+        String na = I18n.get("kei.sidebar.not_available");
+        int fpsColor = system.fps() >= 60 ? INFO_GREEN : system.fps() >= 30 ? INFO_AMBER : INFO_RED;
+        String tpsText = system.tps() < 0 ? na : String.format(Locale.ROOT, "%.1f", system.tps());
+        int tpsColor = system.tps() < 0 ? COLOR_MUTED
+                : system.tps() >= 19.5 ? INFO_GREEN : system.tps() >= 15 ? INFO_AMBER : INFO_RED;
+        addParagraph(lines, List.of(
+                span(I18n.get("kei.sidebar.system.fps_label"), INFO_PINK),
+                span(Integer.toString(system.fps()), fpsColor),
+                span(" · ", COLOR_MUTED),
+                span(I18n.get("kei.sidebar.system.tps_label"), INFO_PINK),
+                span(tpsText, tpsColor),
+                span(" · ", COLOR_MUTED),
+                span(I18n.get("kei.sidebar.system.online_label"), INFO_PINK),
+                span(Integer.toString(system.onlinePlayers()), INFO_CYAN)), width, this);
+        String loadText = system.cpuLoadPercent() < 0
+                ? na : String.format(Locale.ROOT, "%.0f%%", system.cpuLoadPercent());
+        int loadColor = system.cpuLoadPercent() < 0 ? COLOR_MUTED
+                : system.cpuLoadPercent() < 60 ? INFO_GREEN : system.cpuLoadPercent() < 85 ? INFO_AMBER : INFO_RED;
+        addParagraph(lines, List.of(
+                span(I18n.get("kei.sidebar.system.cpu_label"), INFO_PINK),
+                span(system.cpuName(), INFO_CYAN),
+                span(I18n.get("kei.sidebar.system.cores_value", system.cpuCores()), COLOR_MUTED),
+                span(" · ", COLOR_MUTED),
+                span(I18n.get("kei.sidebar.system.load_label"), INFO_PINK),
+                span(loadText, loadColor)), width, this);
+        addParagraph(lines, List.of(
+                span(I18n.get("kei.sidebar.system.gpu_label"), INFO_PINK),
+                span(system.gpuName(), INFO_LAVENDER)), width, this);
+        double ramRatio = system.systemRamTotal() > 0
+                ? system.systemRamUsed() / (double) system.systemRamTotal() : -1;
+        String ramPct = ramRatio < 0 ? na : String.format(Locale.ROOT, "%.0f", ramRatio * 100.0);
+        int ramColor = ramRatio < 0 ? COLOR_MUTED
+                : ramRatio < 0.7 ? INFO_GREEN : ramRatio < 0.9 ? INFO_AMBER : INFO_RED;
+        addParagraph(lines, List.of(
+                span(I18n.get("kei.sidebar.system.memory_label"), INFO_PINK),
+                span(I18n.get("kei.sidebar.system.system_ram_label"), COLOR_MUTED),
+                span(KeiSidebarCollector.formatBytes(system.systemRamUsed()) + "/"
+                        + KeiSidebarCollector.formatBytes(system.systemRamTotal())
+                        + " (" + ramPct + "%)", ramColor),
+                span(" · ", COLOR_MUTED),
+                span(I18n.get("kei.sidebar.system.java_ram_label"), COLOR_MUTED),
+                span(KeiSidebarCollector.formatBytes(system.javaUsed()) + "/"
+                        + KeiSidebarCollector.formatBytes(system.javaMax()), INFO_PURPLE)), width, this);
+        return lines;
+    }
+
+    private void toggleSection(int section) {
+        if (section == 0) {
+            statusExpanded = !statusExpanded;
+        } else if (section == 1) {
+            playerExpanded = !playerExpanded;
+        } else if (section == 2) {
+            systemExpanded = !systemExpanded;
+        }
     }
 
     private static String formatNumber(double value) {
@@ -454,6 +667,15 @@ public final class KeiScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0) {
+            for (SectionHit hit : sectionHits) {
+                if (mouseX >= hit.x() && mouseX <= hit.x() + hit.w()
+                        && mouseY >= hit.y() && mouseY <= hit.y() + hit.h()) {
+                    toggleSection(hit.section());
+                    return true;
+                }
+            }
+        }
         if (button == 0 && controller != null) {
             for (SessionRow row : sessionRows) {
                 if (mouseX >= row.x() && mouseX <= row.x() + row.w() && mouseY >= row.y() && mouseY <= row.y() + row.h()) {
