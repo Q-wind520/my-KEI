@@ -189,10 +189,14 @@ class SettingsToolsTest {
         assertEquals("settings.rollback", tool.name());
         assertEquals(PermissionLevel.OPERATOR, tool.permission());
         assertTrue(tool.requiresConfirmation());
-        assertEquals("Restore latest backup", tool.preview(new JsonObject()));
+        String latestPreview = tool.preview(new JsonObject());
+        assertTrue(latestPreview.startsWith("Restore latest backup"), latestPreview);
+        assertTrue(latestPreview.contains("renderDistance"), latestPreview);
         JsonObject args = new JsonObject();
         args.addProperty("backupId", backupId);
-        assertTrue(tool.preview(args).contains(backupId));
+        String idPreview = tool.preview(args);
+        assertTrue(idPreview.contains(backupId));
+        assertTrue(idPreview.contains("renderDistance"));
         assertTrue(tool.execute(args, ToolContext.none()).ok());
         assertEquals(12, f.options.values.get("renderDistance").getAsInt());
         JsonObject missing = new JsonObject();
@@ -209,16 +213,20 @@ class SettingsToolsTest {
         assertFalse(tool.requiresConfirmation());
         ToolResult all = tool.execute(new JsonObject(), ToolContext.none());
         assertTrue(all.ok());
-        assertEquals(2, all.data().getAsJsonArray().size());
+        JsonObject allData = all.data().getAsJsonObject();
+        assertEquals(2, allData.get("total").getAsInt());
+        assertEquals(2, allData.getAsJsonArray("configs").size());
         JsonObject filter = new JsonObject();
         filter.addProperty("mod", "m");
         ToolResult filtered = tool.execute(filter, ToolContext.none());
         assertTrue(filtered.ok());
-        assertEquals(1, filtered.data().getAsJsonArray().size());
-        assertEquals("m", filtered.data().getAsJsonArray().get(0).getAsJsonObject().get("mod").getAsString());
+        JsonObject filteredData = filtered.data().getAsJsonObject();
+        assertEquals(1, filteredData.getAsJsonArray("configs").size());
+        assertEquals("m", filteredData.getAsJsonArray("configs").get(0).getAsJsonObject().get("mod").getAsString());
         JsonObject typeFilter = new JsonObject();
         typeFilter.addProperty("type", "common");
-        assertEquals(1, tool.execute(typeFilter, ToolContext.none()).data().getAsJsonArray().size());
+        assertEquals(1, tool.execute(typeFilter, ToolContext.none()).data().getAsJsonObject()
+                .getAsJsonArray("configs").size());
     }
 
     @Test
@@ -285,5 +293,51 @@ class SettingsToolsTest {
         sensitive.addProperty("file", "b.toml");
         sensitive.addProperty("content", "apiKey = \"sk-x\"\n");
         assertFalse(tool.execute(sensitive, ToolContext.none()).ok());
+    }
+
+    @Test
+    void configListPagesResultsAndKeepsValidJson() throws Exception {
+        JsonArray many = new JsonArray();
+        for (int i = 0; i < 25; i++) {
+            JsonObject cfg = new JsonObject();
+            cfg.addProperty("mod", "mod" + i);
+            cfg.addProperty("type", "client");
+            cfg.addProperty("file", "mod" + i + "-client.toml");
+            JsonArray entries = new JsonArray();
+            for (int j = 0; j < 80; j++) {
+                JsonObject e = new JsonObject();
+                e.addProperty("path", "some.really.long.configuration.path.number." + j);
+                e.addProperty("value", "some-long-config-value-" + j);
+                e.addProperty("sensitive", false);
+                entries.add(e);
+            }
+            cfg.add("entries", entries);
+            many.add(cfg);
+        }
+        ForgeConfigAccess big = new ForgeConfigAccess() {
+            @Override public JsonArray list() { return many; }
+            @Override public JsonObject describe(String mod, String type, String path) { return new JsonObject(); }
+            @Override public JsonObject setValue(String mod, String type, String path, JsonElement value) { return new JsonObject(); }
+            @Override public JsonObject restoreValue(String mod, String type, String path, JsonElement oldValue) { return new JsonObject(); }
+            @Override public java.nio.file.Path fileOf(String mod, String type) { return null; }
+        };
+        ConfigListTool tool = new ConfigListTool(big);
+        ToolResult result = tool.execute(new JsonObject(), ToolContext.none());
+        assertTrue(result.ok());
+        String json = result.toJson();
+        assertTrue(json.length() <= 8000, "config.list output should stay usable under default limits: " + json.length());
+        JsonObject data = result.data().getAsJsonObject();
+        assertEquals(25, data.get("total").getAsInt());
+        assertTrue(data.getAsJsonArray("configs").size() <= 10);
+        assertTrue(data.has("nextOffset"));
+        JsonObject nextPageArgs = new JsonObject();
+        nextPageArgs.addProperty("offset", data.get("nextOffset").getAsInt());
+        JsonObject secondPage = tool.execute(nextPageArgs, ToolContext.none()).data().getAsJsonObject();
+        assertTrue(secondPage.getAsJsonArray("configs").size() >= 1);
+        JsonObject filteredArgs = new JsonObject();
+        filteredArgs.addProperty("mod", "mod24");
+        JsonObject second = tool.execute(filteredArgs, ToolContext.none()).data().getAsJsonObject();
+        assertEquals(1, second.get("total").getAsInt());
+        assertEquals(1, second.getAsJsonArray("configs").size());
     }
 }

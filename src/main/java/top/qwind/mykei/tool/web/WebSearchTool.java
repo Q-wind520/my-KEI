@@ -63,6 +63,11 @@ public final class WebSearchTool implements KeiTool {
     }
 
     @Override
+    public boolean alwaysConfirm() {
+        return true;
+    }
+
+    @Override
     public ToolResult execute(JsonObject args) {
         try {
             String query = ToolSupport.stringArg(args, "query", "").trim();

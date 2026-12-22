@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import top.qwind.mykei.config.SecretRedactor;
 import top.qwind.mykei.knowledge.FileTools;
 import top.qwind.mykei.tool.KeiTool;
@@ -16,11 +17,27 @@ import top.qwind.mykei.tool.ToolSupport;
 public final class LogsSearchTool implements KeiTool {
     private final Path logFile;
     private final List<String> secrets;
+    private final Supplier<String> liveSecret;
 
     public LogsSearchTool(Path logFile, String... secrets) {
+        this(logFile, () -> "", secrets);
+    }
+
+    public LogsSearchTool(Path logFile, Supplier<String> liveSecret, String... secrets) {
         this.logFile = logFile;
+        this.liveSecret = liveSecret == null ? () -> "" : liveSecret;
         this.secrets = secrets == null ? List.of() : Arrays.stream(secrets)
                 .filter(s -> s != null && !s.isEmpty()).toList();
+    }
+
+    private List<String> currentSecrets() {
+        String live = liveSecret.get();
+        if (live == null || live.isEmpty() || secrets.contains(live)) {
+            return secrets;
+        }
+        List<String> combined = new java.util.ArrayList<>(secrets);
+        combined.add(live);
+        return combined;
     }
 
     @Override
@@ -55,7 +72,7 @@ public final class LogsSearchTool implements KeiTool {
             List<String> matches = FileTools.search(logFile, query, limit);
             List<String> redacted = new ArrayList<>();
             for (String line : matches) {
-                redacted.add(SecretRedactor.redactAll(line, secrets));
+                redacted.add(SecretRedactor.redactAll(line, currentSecrets()));
             }
             JsonArray array = new JsonArray();
             redacted.forEach(array::add);

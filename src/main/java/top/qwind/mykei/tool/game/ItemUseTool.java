@@ -82,7 +82,12 @@ public final class ItemUseTool implements KeiTool {
             if (ctx != null && ctx.cancelled()) {
                 return ToolResult.error("Cancelled");
             }
-            return ToolResult.ok(actions.useItem(hand, holdTicks, ctx == null ? () -> false : ctx::cancelled));
+            com.google.gson.JsonObject data = actions.useItem(hand, holdTicks,
+                    ctx == null ? () -> false : ctx::cancelled);
+            if (data != null && data.has("cancelled") && data.get("cancelled").getAsBoolean()) {
+                return ToolResult.error("Cancelled");
+            }
+            return ToolResult.ok(data);
         } catch (Exception e) {
             return ToolResult.error(ToolSupport.errorMessage(e));
         }

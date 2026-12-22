@@ -60,4 +60,11 @@ class ForgeConfigValueCodecTest {
         assertEquals(new JsonPrimitive(true), MinecraftForgeConfigAccess.configValueJson(() -> true, false));
         assertEquals(new JsonPrimitive("***"), MinecraftForgeConfigAccess.configValueJson(() -> "secret", true));
     }
+
+    @Test
+    void mykeiConfigIsProtectedFromForgeWrites() {
+        assertTrue(MinecraftForgeConfigAccess.isProtectedConfig("mykei", "mykei-client.toml"));
+        assertTrue(MinecraftForgeConfigAccess.isProtectedConfig("other", "MYKEI-CLIENT.TOML"));
+        assertFalse(MinecraftForgeConfigAccess.isProtectedConfig("create", "create-client.toml"));
+    }
 }

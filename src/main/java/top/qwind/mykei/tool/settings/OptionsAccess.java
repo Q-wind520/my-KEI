@@ -16,4 +16,8 @@ public interface OptionsAccess {
     OptionChange apply(String key, JsonElement value) throws Exception;
 
     Path optionsFile();
+
+    default java.util.List<String> keybindConflicts(String key, JsonElement value) throws Exception {
+        return java.util.List.of();
+    }
 }

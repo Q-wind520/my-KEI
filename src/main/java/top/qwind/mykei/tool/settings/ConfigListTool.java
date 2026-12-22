@@ -1,8 +1,11 @@
 package top.qwind.mykei.tool.settings;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import java.util.ArrayList;
+import java.util.List;
 import top.qwind.mykei.tool.KeiTool;
 import top.qwind.mykei.tool.PermissionLevel;
 import top.qwind.mykei.tool.ToolContext;
@@ -10,6 +13,9 @@ import top.qwind.mykei.tool.ToolResult;
 import top.qwind.mykei.tool.ToolSupport;
 
 public final class ConfigListTool implements KeiTool {
+    private static final Gson GSON = new Gson();
+    private static final int DATA_BUDGET = 7400;
+
     private final ForgeConfigAccess forge;
 
     public ConfigListTool(ForgeConfigAccess forge) {
@@ -23,7 +29,8 @@ public final class ConfigListTool implements KeiTool {
 
     @Override
     public String description() {
-        return "List loaded Forge mod configs and their values (sensitive keys redacted) with optional mod/type filter.";
+        return "List loaded Forge mod configs and their values (sensitive keys redacted). Supports mod/type "
+                + "filters and offset/limit paging; results stay valid JSON under the default result limit.";
     }
 
     @Override
@@ -38,6 +45,14 @@ public final class ConfigListTool implements KeiTool {
         type.addProperty("type", "string");
         type.addProperty("description", "Filter by config type: client, common or server");
         properties.add("type", type);
+        JsonObject offset = new JsonObject();
+        offset.addProperty("type", "integer");
+        offset.addProperty("description", "Start offset in the filtered config list (default 0)");
+        properties.add("offset", offset);
+        JsonObject limit = new JsonObject();
+        limit.addProperty("type", "integer");
+        limit.addProperty("description", "Maximum configs per page (default 10, max 20)");
+        properties.add("limit", limit);
         schema.add("properties", properties);
         return schema;
     }
@@ -52,11 +67,10 @@ public final class ConfigListTool implements KeiTool {
         try {
             String mod = optionalString(args, "mod");
             String type = optionalString(args, "type");
+            int offset = Math.max(0, optionalInt(args, "offset", 0));
+            int limit = Math.max(1, Math.min(20, optionalInt(args, "limit", 10)));
             JsonArray all = forge.list();
-            if ((mod == null || mod.isBlank()) && (type == null || type.isBlank())) {
-                return ToolResult.ok(all);
-            }
-            JsonArray filtered = new JsonArray();
+            List<JsonObject> filtered = new ArrayList<>();
             if (all != null) {
                 for (JsonElement element : all) {
                     if (element == null || !element.isJsonObject()) {
@@ -74,10 +88,62 @@ public final class ConfigListTool implements KeiTool {
                     filtered.add(config);
                 }
             }
-            return ToolResult.ok(filtered);
+            int total = filtered.size();
+            JsonObject data = new JsonObject();
+            data.addProperty("total", total);
+            data.addProperty("offset", offset);
+            data.addProperty("limit", limit);
+            JsonArray page = new JsonArray();
+            data.add("configs", page);
+            int index = offset;
+            if (offset < total) {
+                while (index < total && page.size() < limit) {
+                    JsonObject candidate = filtered.get(index).deepCopy();
+                    JsonArray entries = candidate.has("entries") && candidate.get("entries").isJsonArray()
+                            ? candidate.getAsJsonArray("entries") : new JsonArray();
+                    candidate.add("entries", new JsonArray());
+                    page.add(candidate);
+                    if (serializedSize(data, index + 1) > DATA_BUDGET) {
+                        page.remove(page.size() - 1);
+                        break;
+                    }
+                    JsonArray kept = new JsonArray();
+                    candidate.add("entries", kept);
+                    boolean trimmed = false;
+                    for (int i = 0; i < entries.size(); i++) {
+                        kept.add(entries.get(i));
+                        if (serializedSize(data, index + 1) > DATA_BUDGET) {
+                            kept.remove(kept.size() - 1);
+                            trimmed = true;
+                            break;
+                        }
+                    }
+                    if (trimmed || kept.size() < entries.size()) {
+                        candidate.addProperty("entriesTotal", entries.size());
+                        candidate.addProperty("entriesReturned", kept.size());
+                        candidate.addProperty("entriesTruncated", true);
+                    }
+                    if (serializedSize(data, index + 1) > DATA_BUDGET) {
+                        // Metadata oversized even without entries; keep a minimal marker rather than dropping it silently.
+                        candidate.addProperty("entriesTruncated", true);
+                        candidate.addProperty("entriesReturned", 0);
+                    }
+                    index++;
+                }
+            }
+            if (index < total) {
+                data.addProperty("nextOffset", index);
+            }
+            return ToolResult.ok(data);
         } catch (Exception e) {
             return ToolResult.error(ToolSupport.errorMessage(e));
         }
+    }
+
+    private static int serializedSize(JsonObject data, int nextOffset) {
+        JsonObject copy = data.deepCopy();
+        copy.addProperty("nextOffset", nextOffset);
+        return GSON.toJson(copy).length();
     }
 
     @Override
@@ -94,5 +160,16 @@ public final class ConfigListTool implements KeiTool {
             throw new IllegalArgumentException("Argument '" + key + "' must be a string");
         }
         return element.getAsString();
+    }
+
+    private static int optionalInt(JsonObject args, String key, int fallback) {
+        if (args == null || !args.has(key) || args.get(key).isJsonNull()) {
+            return fallback;
+        }
+        JsonElement element = args.get(key);
+        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
+            throw new IllegalArgumentException("Argument '" + key + "' must be an integer");
+        }
+        return element.getAsInt();
     }
 }

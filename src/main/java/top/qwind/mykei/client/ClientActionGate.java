@@ -43,4 +43,21 @@ public final class ClientActionGate implements ActionGate {
     public ActionController controller() {
         return controller;
     }
+
+    @Override
+    public void onMutatingToolStarted(String toolName) {
+        KeiClientEvents.noteToolActivity();
+    }
+
+    public static boolean shouldCancelOnGameplayInput(boolean actionsActive, boolean screenOpen,
+                                                      boolean keiScreen, boolean overlayShowing,
+                                                      boolean fallbackActive) {
+        if (!actionsActive || overlayShowing) {
+            return false;
+        }
+        if (!screenOpen) {
+            return true;
+        }
+        return fallbackActive && !keiScreen;
+    }
 }

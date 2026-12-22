@@ -12,6 +12,8 @@ import top.qwind.mykei.tool.ConfirmationResult;
 public final class KeiConfirmationOverlay {
     private static final java.util.Set<Integer> SWALLOW_RELEASES =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.Set<Integer> SWALLOW_KEYS =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final int COLOR_PANEL = 0xFF140E13;
     private static final int COLOR_TEXT = 0xFFF8ECEE;
     private static final int COLOR_MUTED = 0xFFC9AEAF;
@@ -23,7 +25,8 @@ public final class KeiConfirmationOverlay {
 
     public static boolean isShowingOverlay() {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft == null || minecraft.screen == null || minecraft.screen instanceof KeiScreen) {
+        if (minecraft == null || minecraft.screen == null || minecraft.screen instanceof KeiScreen
+                || minecraft.screen instanceof KeiSettingsScreen) {
             return false;
         }
         KeiChatController controller = KeiService.controllerIfCreated();
@@ -162,10 +165,15 @@ public final class KeiConfirmationOverlay {
         return SWALLOW_RELEASES.remove(button);
     }
 
+    public static boolean handleMouseDragged() {
+        return isShowingOverlay();
+    }
+
     public static boolean handleKeyPressed(int keyCode) {
         if (!isShowingOverlay()) {
             return false;
         }
+        SWALLOW_KEYS.add(keyCode);
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
             KeiChatController controller = KeiService.controllerIfCreated();
             if (controller != null) {
@@ -173,5 +181,13 @@ public final class KeiConfirmationOverlay {
             }
         }
         return true;
+    }
+
+    public static boolean handleKeyReleased(int keyCode) {
+        if (isShowingOverlay()) {
+            SWALLOW_KEYS.remove(keyCode);
+            return true;
+        }
+        return SWALLOW_KEYS.remove(keyCode);
     }
 }

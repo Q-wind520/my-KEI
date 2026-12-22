@@ -57,11 +57,7 @@ public final class SettingsRollbackTool implements KeiTool {
                 id = element.getAsString().trim();
             }
         }
-        if (id == null || id.isBlank()) {
-            return "Restore latest backup";
-        }
-        String text = "Restore backup " + id;
-        return text.length() > 100 ? text.substring(0, 100) : text;
+        return manager.previewRollback(id);
     }
 
     @Override

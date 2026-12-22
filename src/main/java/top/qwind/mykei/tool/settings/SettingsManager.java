@@ -59,13 +59,20 @@ public final class SettingsManager {
         BackupStore.BackupRef backup = backups.create("options", Map.of("file", "options.txt"),
                 List.of(new SettingChange("option", key, old, validated, spec.applyMode())), toCopy, "options.txt");
         try {
-            OptionsAccess.OptionChange change = options.apply(key, value);
+            OptionsAccess.OptionChange change = options.apply(key, validated);
             JsonObject out = new JsonObject();
             out.addProperty("key", key);
             out.add("oldValue", old);
             out.add("newValue", change != null && change.newValue() != null ? change.newValue() : validated);
             out.addProperty("apply", change != null && change.applyMode() != null ? change.applyMode() : spec.applyMode());
             out.addProperty("backupId", backup.id());
+            List<String> conflicts = options.keybindConflicts(key, validated);
+            if (conflicts != null && !conflicts.isEmpty()) {
+                JsonArray conflictArray = new JsonArray();
+                conflicts.forEach(conflictArray::add);
+                out.add("conflicts", conflictArray);
+                out.addProperty("conflictWarning", "Key binding conflicts with: " + String.join(", ", conflicts));
+            }
             return out;
         } catch (Exception e) {
             String rollbackNote = "";
@@ -133,6 +140,50 @@ public final class SettingsManager {
 
     public JsonObject writeRaw(String file, String content) throws Exception {
         return raw.write(file, content);
+    }
+
+    public String previewRollback(String backupIdOrNull) {
+        String id = backupIdOrNull == null || backupIdOrNull.isBlank() ? null : backupIdOrNull.trim();
+        try {
+            BackupStore.BackupRef ref = id == null
+                    ? backups.latest(null).orElse(null)
+                    : backups.find(id).orElse(null);
+            String prefix = id == null ? "Restore latest backup" : "Restore backup " + id;
+            if (ref == null) {
+                return id == null ? prefix : prefix + " (not found)";
+            }
+            String kind = BackupStore.stringField(ref.manifest(), "kind");
+            List<String> parts = new ArrayList<>();
+            if ("raw".equals(kind)) {
+                JsonObject meta = ref.manifest().has("metadata") && ref.manifest().get("metadata").isJsonObject()
+                        ? ref.manifest().getAsJsonObject("metadata") : new JsonObject();
+                String file = stringField(meta, "file");
+                parts.add("raw file " + (file == null ? "(unknown)" : file) + " -> saved content");
+            } else if ("options".equals(kind) || "modconfig".equals(kind)) {
+                JsonArray changes = ref.manifest().has("changes") && ref.manifest().get("changes").isJsonArray()
+                        ? ref.manifest().getAsJsonArray("changes") : new JsonArray();
+                for (JsonElement element : changes) {
+                    if (element == null || !element.isJsonObject()) {
+                        continue;
+                    }
+                    JsonObject item = element.getAsJsonObject();
+                    String key = stringField(item, "key");
+                    String before = item.has("newValue") ? String.valueOf(item.get("newValue")) : "?";
+                    String after = item.has("oldValue") ? String.valueOf(item.get("oldValue")) : "?";
+                    parts.add((key == null ? "?" : key) + ": " + before + " -> " + after);
+                    if (parts.size() >= 5) {
+                        break;
+                    }
+                }
+            }
+            if (parts.isEmpty()) {
+                parts.add(kind == null || kind.isBlank() ? "saved state" : kind);
+            }
+            String text = prefix + ": " + String.join("; ", parts) + " [" + ref.id() + "]";
+            return text.length() > 480 ? text.substring(0, 480) + "..." : text;
+        } catch (RuntimeException e) {
+            return id == null ? "Restore latest backup" : "Restore backup " + id;
+        }
     }
 
     public JsonObject rollback(String backupIdOrNull) throws Exception {

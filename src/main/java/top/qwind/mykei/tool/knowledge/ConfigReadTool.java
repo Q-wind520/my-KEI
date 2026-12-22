@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import top.qwind.mykei.knowledge.FileTools;
 import top.qwind.mykei.tool.KeiTool;
@@ -14,11 +15,15 @@ import top.qwind.mykei.tool.ToolSupport;
 
 public final class ConfigReadTool implements KeiTool {
     private final Path configDir;
-    private final String apiKey;
+    private final Supplier<String> apiKey;
 
     public ConfigReadTool(Path configDir, String apiKey) {
+        this(configDir, () -> apiKey == null ? "" : apiKey);
+    }
+
+    public ConfigReadTool(Path configDir, Supplier<String> apiKey) {
         this.configDir = configDir;
-        this.apiKey = apiKey == null ? "" : apiKey;
+        this.apiKey = apiKey == null ? () -> "" : apiKey;
     }
 
     @Override
@@ -81,7 +86,8 @@ public final class ConfigReadTool implements KeiTool {
                 return ToolResult.error("Config file not found: " + path);
             }
             String content = FileTools.readLimited(file, 20000);
-            content = FileTools.redactConfigText(content, apiKey);
+            String liveKey = apiKey.get();
+            content = FileTools.redactConfigText(content, liveKey == null ? "" : liveKey);
             JsonObject data = new JsonObject();
             data.addProperty("path", path);
             data.addProperty("content", content);

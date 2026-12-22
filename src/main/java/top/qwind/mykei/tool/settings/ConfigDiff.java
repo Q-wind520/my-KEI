@@ -30,11 +30,15 @@ public final class ConfigDiff {
         for (int i = contextStart; i < prefix; i++) {
             out.add("  " + oldLines[i]);
         }
-        for (int i = prefix; i < oldLines.length - suffix; i++) {
-            out.add("- " + oldLines[i]);
+        if (!oldValue.isEmpty()) {
+            for (int i = prefix; i < oldLines.length - suffix; i++) {
+                out.add("- " + oldLines[i]);
+            }
         }
-        for (int i = prefix; i < newLines.length - suffix; i++) {
-            out.add("+ " + newLines[i]);
+        if (!newValue.isEmpty()) {
+            for (int i = prefix; i < newLines.length - suffix; i++) {
+                out.add("+ " + newLines[i]);
+            }
         }
         for (int i = oldLines.length - suffix; i < Math.min(oldLines.length, oldLines.length - suffix + 2); i++) {
             out.add("  " + oldLines[i]);

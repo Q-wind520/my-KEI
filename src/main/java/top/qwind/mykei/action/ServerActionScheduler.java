@@ -116,4 +116,19 @@ public final class ServerActionScheduler {
             return waits.size();
         }
     }
+
+    public void cancelAll(String reason) {
+        List<Wait> snapshot;
+        synchronized (waits) {
+            snapshot = new ArrayList<>(waits);
+            waits.clear();
+        }
+        IllegalStateException error = new IllegalStateException(
+                reason == null || reason.isBlank() ? "Server action cancelled" : reason);
+        for (Wait wait : snapshot) {
+            if (!wait.future.isDone()) {
+                wait.future.completeExceptionally(error);
+            }
+        }
+    }
 }

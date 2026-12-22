@@ -76,6 +76,10 @@ class FileToolsTest {
         assertFalse(FileTools.containsSensitiveData("renderDistance = 12\ntitle = \"hello\""));
         assertTrue(FileTools.containsSensitiveData("apiKey = \"sk-abc\""));
         assertTrue(FileTools.containsSensitiveData("password: hunter2"));
+        assertTrue(FileTools.containsSensitiveData("{\"key\": \"value-123\"}"));
+        assertTrue(FileTools.containsSensitiveData("key = \"value-123\""));
+        assertTrue(FileTools.containsSensitiveData("Authorization: Bearer abcdef123456"));
+        assertFalse(FileTools.containsSensitiveData("keyboard = \"qwerty\""));
         assertFalse(FileTools.containsSensitiveData(null));
         assertFalse(FileTools.containsSensitiveData(""));
     }

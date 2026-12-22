@@ -18,8 +18,10 @@ import top.qwind.mykei.config.SecretRedactor;
 public final class FileTools {
     private static final Pattern SECRET_LINE = Pattern.compile(
             "(?im)(\"?[A-Za-z0-9_.-]*(?:api[_-]?key|apikey|authorization|private[_-]?key|access[_-]?key"
-                    + "|token|secret|password|passwd|credential)[A-Za-z0-9_.-]*\"?\\s*[:=]\\s*)"
-                    + "(\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*'|[^\\r\\n#,\\}]*)");
+                    + "|token|secret|password|passwd|credential)[A-Za-z0-9_.-]*\"?\\s*[:=]\\s*"
+                    + "|[\"']?key[\"']?\\s*[:=]\\s*)"
+                    + "(\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*'|[^\\r\\n#,\\}]*)"
+                    + "|(?i)\\b(?:bearer|basic)\\s+[A-Za-z0-9._~+/=-]{8,}");
 
     private FileTools() {
     }

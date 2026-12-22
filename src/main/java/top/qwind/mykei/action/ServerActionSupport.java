@@ -77,7 +77,21 @@ public final class ServerActionSupport {
             Vec3 hitVec = center.add(faceOrNull.getStepX() * 0.5, faceOrNull.getStepY() * 0.5,
                     faceOrNull.getStepZ() * 0.5);
             requireBlockReach(ctx, pos, hitVec);
-            requireBlockLineOfSight(ctx, pos, hitVec);
+            Vec3 eye = eye(ctx);
+            Vec3 towardFace = hitVec.subtract(eye);
+            if (towardFace.lengthSqr() < 1e-9) {
+                throw new IllegalArgumentException("Target block is not visible");
+            }
+            Vec3 clippedEnd = eye.add(towardFace.scale(1.001));
+            HitResult faceClip = ctx.level().clip(new ClipContext(eye, clippedEnd, ClipContext.Block.OUTLINE,
+                    ClipContext.Fluid.NONE, ctx.player()));
+            if (faceClip instanceof BlockHitResult bhr && faceClip.getType() == HitResult.Type.BLOCK) {
+                if (!bhr.getBlockPos().equals(pos) || bhr.getDirection() != faceOrNull) {
+                    throw new IllegalArgumentException("Target block is not visible");
+                }
+            } else if (faceClip.getType() != HitResult.Type.MISS) {
+                throw new IllegalArgumentException("Target block is not visible");
+            }
             return new BlockHitResult(hitVec, faceOrNull, pos, false);
         }
         Vec3 eye = eye(ctx);

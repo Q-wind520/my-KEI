@@ -72,7 +72,7 @@ class SettingsManagerTest {
         }
     }
 
-    private static final class FakeForge implements ForgeConfigAccess {
+    private static class FakeForge implements ForgeConfigAccess {
         final Map<String, JsonElement> values = new LinkedHashMap<>();
         final Path file;
         boolean failNext;
@@ -246,5 +246,51 @@ class SettingsManagerTest {
                 new RawConfigService(configDir, empty, 2000));
         assertThrows(IllegalArgumentException.class, () -> noBackups.rollback(null));
         assertThrows(IllegalArgumentException.class, () -> noBackups.rollback("missing"));
+    }
+
+    @Test
+    void setOptionReportsKeybindConflicts(@TempDir Path dir) throws Exception {
+        Path optionsFile = Files.writeString(dir.resolve("options.txt"), "renderDistance:12\n");
+        Map<String, JsonElement> values = new LinkedHashMap<>();
+        values.put("key.forward", new JsonPrimitive("key.keyboard.w"));
+        values.put("key.jump", new JsonPrimitive("key.keyboard.space"));
+        OptionsAccess options = new OptionsAccess() {
+            @Override public JsonObject snapshot() {
+                JsonObject out = new JsonObject();
+                values.forEach(out::add);
+                return out;
+            }
+            @Override public JsonArray catalog() {
+                JsonArray out = new JsonArray();
+                JsonObject entry = new JsonObject();
+                entry.addProperty("key", "key.jump");
+                entry.addProperty("category", "controls");
+                entry.addProperty("type", "KEYBIND");
+                entry.addProperty("apply", "live");
+                entry.addProperty("description", "Jump");
+                out.add(entry);
+                return out;
+            }
+            @Override public OptionChange apply(String key, JsonElement value) {
+                JsonElement old = values.get(key);
+                values.put(key, value);
+                return new OptionChange(old, value, "live");
+            }
+            @Override public Path optionsFile() { return optionsFile; }
+            @Override public List<String> keybindConflicts(String key, JsonElement value) {
+                return "key.jump".equals(key) ? List.of("key.forward", "key.jump") : List.of();
+            }
+        };
+        BackupStore backups = new BackupStore(dir.resolve("backups"));
+        SettingsManager manager = new SettingsManager(options, new FakeForgeWithoutFile(dir), new RawConfigService(
+                Files.createDirectories(dir.resolve("config")), backups, 2000), backups);
+        JsonObject out = manager.setOption("key.jump", new JsonPrimitive("key.keyboard.space"));
+        assertTrue(out.has("conflicts"));
+        assertEquals(2, out.getAsJsonArray("conflicts").size());
+        assertTrue(out.get("conflictWarning").getAsString().contains("key.forward"));
+    }
+
+    private static final class FakeForgeWithoutFile extends FakeForge {
+        FakeForgeWithoutFile(Path dir) { super(dir.resolve("forge.toml")); }
     }
 }

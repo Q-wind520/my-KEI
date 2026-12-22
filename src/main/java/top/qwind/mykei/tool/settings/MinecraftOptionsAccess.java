@@ -101,6 +101,38 @@ public final class MinecraftOptionsAccess implements OptionsAccess {
         return FMLPaths.GAMEDIR.get().resolve("options.txt");
     }
 
+    @Override
+    public List<String> keybindConflicts(String key, JsonElement value) throws Exception {
+        return KeiThreads.callClient(() -> {
+            List<String> conflicts = new ArrayList<>();
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft == null || minecraft.options == null || minecraft.options.keyMappings == null
+                    || value == null || !value.isJsonPrimitive()) {
+                return conflicts;
+            }
+            String incoming = value.getAsString();
+            if ("none".equals(incoming) || "key.keyboard.unknown".equals(incoming)) {
+                return conflicts;
+            }
+            for (KeyMapping mapping : minecraft.options.keyMappings) {
+                if (mapping == null || mapping.getName() == null) {
+                    continue;
+                }
+                String mappingName = mapping.getName();
+                String mappingKey = mappingName.startsWith("key.") ? mappingName : "key." + mappingName;
+                if (mappingKey.equals(key)) {
+                    continue;
+                }
+                InputConstants.Key current = mapping.getKey();
+                String name = current == null ? "" : current.getName();
+                if (incoming.equals(name)) {
+                    conflicts.add(mappingName);
+                }
+            }
+            return conflicts;
+        });
+    }
+
     private static boolean equivalent(OptionSpec spec, JsonElement expected, JsonElement actual) {
         if (expected == null || actual == null) {
             return expected == actual;
@@ -241,9 +273,10 @@ public final class MinecraftOptionsAccess implements OptionsAccess {
                 if (mapping == null || mapping.getName() == null) {
                     continue;
                 }
-                String key = "key." + mapping.getName();
+                String mappingName = mapping.getName();
+                String key = mappingName.startsWith("key.") ? mappingName : "key." + mappingName;
                 OptionSpec spec = new OptionSpec(key, "controls", OptionType.KEYBIND, null, null, null, "live",
-                        "Key binding: " + mapping.getName());
+                        "Key binding: " + mappingName);
                 list.add(new Binding(spec,
                         () -> {
                             InputConstants.Key current = mapping.getKey();

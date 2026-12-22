@@ -2,6 +2,7 @@ package top.qwind.mykei.tool.game;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.nio.file.Path;
@@ -135,5 +136,52 @@ class BasicGameToolsTest {
         ToolResult result = tool.execute(nonNumeric);
         assertFalse(result.ok());
         assertTrue(tool.inputSchema().getAsJsonObject("properties").getAsJsonObject("radius").get("maximum").getAsInt() == 16);
+    }
+
+    @Test
+    void settingsGetPagesCatalogAndKeepsValidJsonUnderDefaultLimit() throws Exception {
+        FakeQueries q = queries();
+        JsonObject settings = new JsonObject();
+        settings.addProperty("language", "zh_cn");
+        JsonObject options = new JsonObject();
+        for (int i = 0; i < 60; i++) {
+            options.addProperty("option" + i, i);
+        }
+        settings.add("options", options);
+        JsonArray catalog = new JsonArray();
+        for (int i = 0; i < 200; i++) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("key", "key." + i);
+            entry.addProperty("category", i % 2 == 0 ? "video" : "controls");
+            entry.addProperty("type", "KEYBIND");
+            entry.addProperty("apply", "live");
+            entry.addProperty("description", "A long description for key binding number " + i);
+            catalog.add(entry);
+        }
+        settings.add("catalog", catalog);
+        q.values.put("settings", settings);
+        SettingsGetTool tool = new SettingsGetTool(q);
+
+        JsonObject args = new JsonObject();
+        args.addProperty("section", "controls");
+        args.addProperty("limit", 200);
+        ToolResult result = tool.execute(args);
+        assertTrue(result.ok(), result.error());
+        String json = result.toJson();
+        assertTrue(json.length() <= 8000, "settings.get output must fit default limit: " + json.length());
+        JsonObject data = result.data().getAsJsonObject();
+        assertEquals(100, data.get("catalogTotal").getAsInt());
+        assertTrue(data.getAsJsonArray("catalog").size() > 0);
+        assertTrue(data.has("nextOffset"));
+        JsonObject pagedArgs = new JsonObject();
+        pagedArgs.addProperty("section", "controls");
+        pagedArgs.addProperty("offset", data.get("nextOffset").getAsInt());
+        ToolResult second = tool.execute(pagedArgs);
+        assertTrue(second.ok());
+        assertTrue(second.data().getAsJsonObject().getAsJsonArray("catalog").size() > 0);
+        JsonObject keyArgs = new JsonObject();
+        keyArgs.addProperty("key", "key.150");
+        ToolResult keyed = tool.execute(keyArgs);
+        assertEquals(1, keyed.data().getAsJsonObject().get("catalogTotal").getAsInt());
     }
 }

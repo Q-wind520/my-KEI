@@ -19,12 +19,22 @@ import top.qwind.mykei.action.ActionController;
 public final class KeiClientEvents {
     private static boolean openRequested;
     private static Screen lastScreen;
+    private static volatile long lastToolActivityNanos;
+    private static final long FALLBACK_INTENT_WINDOW_NANOS = 5_000_000_000L;
 
     private KeiClientEvents() {
     }
 
     public static void requestOpen() {
         openRequested = true;
+    }
+
+    public static void noteToolActivity() {
+        lastToolActivityNanos = System.nanoTime();
+    }
+
+    private static boolean recentToolActivity() {
+        return System.nanoTime() - lastToolActivityNanos <= FALLBACK_INTENT_WINDOW_NANOS;
     }
 
     @SubscribeEvent
@@ -44,13 +54,16 @@ public final class KeiClientEvents {
     @SubscribeEvent
     public static void onRenderGuiPost(RenderGuiEvent.Post event) {
         ScreenCaptureService.onRenderGuiPost(event);
-        KeiActionHud.render(event.getGuiGraphics(), Minecraft.getInstance().getWindow().getGuiScaledWidth());
+        if (Minecraft.getInstance().screen == null) {
+            KeiActionHud.render(event.getGuiGraphics(), Minecraft.getInstance().getWindow().getGuiScaledWidth());
+        }
     }
 
     @SubscribeEvent
     public static void onScreenRenderPost(ScreenEvent.Render.Post event) {
         ScreenCaptureService.onScreenRenderPost(event);
         KeiConfirmationOverlay.onScreenRenderPost(event);
+        KeiActionHud.render(event.getGuiGraphics(), Minecraft.getInstance().getWindow().getGuiScaledWidth());
     }
 
     @SubscribeEvent
@@ -75,8 +88,15 @@ public final class KeiClientEvents {
     }
 
     @SubscribeEvent
+    public static void onOverlayMouseDragged(ScreenEvent.MouseDragged.Pre event) {
+        if (KeiConfirmationOverlay.handleMouseDragged()) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
     public static void onOverlayKeyReleased(ScreenEvent.KeyReleased.Pre event) {
-        if (KeiConfirmationOverlay.isShowingOverlay()) {
+        if (KeiConfirmationOverlay.handleKeyReleased(event.getKeyCode())) {
             event.setCanceled(true);
         }
     }
@@ -112,7 +132,17 @@ public final class KeiClientEvents {
     private static void cancelActionOnGameplayInput() {
         ActionController actions = KeiService.actionController();
         Minecraft minecraft = Minecraft.getInstance();
-        if (actions != null && actions.isActive() && minecraft.screen == null) {
+        if (actions == null || minecraft == null) {
+            return;
+        }
+        Screen screen = minecraft.screen;
+        boolean screenOpen = screen != null;
+        boolean keiScreen = screen instanceof KeiScreen || screen instanceof KeiSettingsScreen;
+        boolean overlayShowing = KeiConfirmationOverlay.isShowingOverlay();
+        FallbackSession fallback = KeiService.fallbackSession();
+        boolean fallbackActive = fallback != null && fallback.isActive();
+        if (ClientActionGate.shouldCancelOnGameplayInput(actions.isActive(), screenOpen, keiScreen,
+                overlayShowing, fallbackActive)) {
             KeiService.stopActive();
             actions.cancel();
         }
@@ -141,19 +171,31 @@ public final class KeiClientEvents {
         if (fallback != null) {
             boolean previousKei = previous instanceof KeiScreen || previous instanceof KeiSettingsScreen;
             boolean currentKei = current instanceof KeiScreen || current instanceof KeiSettingsScreen;
-            if (!fallback.isActive() && previousKei && current != null && !currentKei) {
-                fallback.begin(true);
+            boolean running = controller != null && controller.isRunning();
+            if (!fallback.isActive() && previousKei && current != null && !currentKei
+                    && recentToolActivity()) {
+                fallback.begin(true, current);
             }
             if (fallback.isActive()) {
                 if (currentKei) {
                     fallback.close();
-                } else if (current == null && (controller == null || !controller.isRunning())) {
-                    if (fallback.canReopenKei()) {
+                } else if (current == null) {
+                    if (running) {
+                        fallback.requestReopen();
+                    } else if (fallback.wantsReopen() && fallback.canReopenKei()) {
+                        fallback.close();
                         minecraft.setScreen(new KeiScreen());
                         lastScreen = minecraft.screen;
+                    } else {
+                        fallback.close();
                     }
-                    fallback.close();
-                } else if (current == null && controller != null && controller.isRunning()) {
+                } else if (fallback.isUnexpectedScreen(current)) {
+                    if (running) {
+                        fallback.expectScreen(current);
+                    } else {
+                        fallback.reset();
+                    }
+                } else if (!running) {
                     fallback.requestReopen();
                 }
             }

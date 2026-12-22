@@ -68,4 +68,16 @@ class ServerActionSchedulerTest {
         scheduler.tick();
         assertEquals(0, scheduler.pendingCount());
     }
+
+    @Test
+    void cancelAllFailsPendingWaitsWithError() {
+        ServerActionScheduler scheduler = new ServerActionScheduler();
+        AtomicLong now = new AtomicLong(0);
+        CompletableFuture<Boolean> first = scheduler.await(() -> false, 1000, () -> false, now::get);
+        CompletableFuture<Boolean> second = scheduler.await(() -> false, 1000, () -> false, now::get);
+        scheduler.cancelAll("Integrated server stopped");
+        assertEquals(0, scheduler.pendingCount());
+        assertTrue(first.isCompletedExceptionally());
+        assertTrue(second.isCompletedExceptionally());
+    }
 }

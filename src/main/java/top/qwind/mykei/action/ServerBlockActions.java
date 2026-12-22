@@ -2,15 +2,15 @@ package top.qwind.mykei.action;
 
 import com.google.gson.JsonObject;
 import java.lang.reflect.Field;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerPlayerGameMode;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -20,6 +20,7 @@ import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
 
 public final class ServerBlockActions implements BlockActions {
     private static final long MINE_TIMEOUT_MS = 60_000L;
+    private static final long BLOCKED_WINDOW_NANOS = TimeUnit.SECONDS.toNanos(60);
 
     @Override
     public JsonObject use(BlockPos pos, Direction faceOrNull, InteractionHand hand) throws Exception {
@@ -48,58 +49,184 @@ public final class ServerBlockActions implements BlockActions {
     @Override
     public JsonObject mine(BlockPos pos, BooleanSupplier cancelled) throws Exception {
         BooleanSupplier cancel = cancelled == null ? () -> false : cancelled;
-        AtomicReference<ServerActionSupport.Context> contextRef = new AtomicReference<>();
-        AtomicReference<String> blockRef = new AtomicReference<>();
-        AtomicReference<Direction> faceRef = new AtomicReference<>();
-        StartResult start = IntegratedServerBridge.callServer(server -> {
+        StartMine start = IntegratedServerBridge.callServer(server -> {
             ServerActionSupport.Context ctx = ServerActionSupport.requireContext(server);
             if (ctx.level().getBlockState(pos).isAir()) {
                 throw new IllegalArgumentException("Block is already air");
             }
             BlockHitResult hit = ServerActionSupport.resolveHit(ctx, pos, null);
             String blockId = BuiltInRegistries.BLOCK.getKey(ctx.level().getBlockState(pos).getBlock()).toString();
-            contextRef.set(ctx);
-            blockRef.set(blockId);
-            faceRef.set(hit.getDirection());
+            float progress = ctx.level().getBlockState(pos).getDestroyProgress(ctx.player(), ctx.level(), pos);
+            if (!(progress > 0.0f)) {
+                throw new IllegalStateException("Block cannot be broken");
+            }
             ctx.player().gameMode.handleBlockBreakAction(pos,
                     ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
                     hit.getDirection(), ctx.level().getMaxBuildHeight(), 0);
             if (ctx.level().getBlockState(pos).isAir()) {
-                return new StartResult(true);
+                return new StartMine(ctx, blockId, hit.getDirection(), true, null);
             }
             if (!isDestroying(ctx.player().gameMode)) {
-                throw new IllegalStateException("Block breaking was blocked");
+                return new StartMine(ctx, blockId, hit.getDirection(), false, "Block breaking was blocked");
             }
-            return new StartResult(false);
+            return new StartMine(ctx, blockId, hit.getDirection(), false, null);
         }, 30);
-        if (start.broken()) {
-            return mineResult(pos, blockRef.get(), faceRef.get(), true, false, false);
+        if (start.blockedReason() != null) {
+            abortMining(start.context(), pos, start.face());
+            throw new IllegalStateException(start.blockedReason());
         }
-        ServerActionSupport.Context ctx = contextRef.get();
-        boolean done;
+        if (start.brokenAlready()) {
+            return mineResult(pos, start.blockId(), start.face(), true, false, false);
+        }
+        java.util.concurrent.atomic.AtomicReference<String> blockReason = new java.util.concurrent.atomic.AtomicReference<>();
+        int[] ticks = {0};
+        CompletableFuture<Boolean> waitFuture = ServerActionScheduler.INSTANCE.await(() -> {
+            if (start.context().level().getBlockState(pos).isAir()) {
+                return true;
+            }
+            ticks[0]++;
+            if (BlockBreakGuard.wasDeniedRecently(pos, BLOCKED_WINDOW_NANOS)) {
+                blockReason.set("Block breaking was blocked");
+                return true;
+            }
+            if (ticks[0] > 1 && !isDestroying(start.context().player().gameMode)) {
+                blockReason.set("Block breaking was blocked");
+                return true;
+            }
+            return false;
+        }, MINE_TIMEOUT_MS, cancel);
+        boolean finished = false;
+        boolean interrupted = false;
         try {
-            done = ServerActionScheduler.INSTANCE.await(() -> ctx.level().getBlockState(pos).isAir(),
-                    MINE_TIMEOUT_MS, cancel).get();
+            finished = waitFuture.get();
         } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            done = false;
+            interrupted = true;
+            waitFuture.cancel(true);
+        } catch (ExecutionException e) {
+            waitFuture.cancel(true);
         }
-        boolean broken = ctx.level().getBlockState(pos).isAir();
-        boolean wasCancelled = !broken && cancel.getAsBoolean();
-        boolean timedOut = !broken && !wasCancelled && !done;
-        if (!broken) {
+        boolean[] state = new boolean[3];
+        runOnServer(start.context().server(), () -> {
+            boolean broken = start.context().level().getBlockState(pos).isAir();
+            state[0] = broken;
+            state[1] = !broken && cancel.getAsBoolean();
+            if (!broken) {
+                start.context().player().gameMode.handleBlockBreakAction(pos,
+                        ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK, start.face(),
+                        start.context().level().getMaxBuildHeight(), 0);
+            }
+        });
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
+        boolean broken = state[0];
+        boolean wasCancelled = state[1];
+        if (!broken && blockReason.get() != null) {
+            throw new IllegalStateException(blockReason.get());
+        }
+        boolean timedOut = !broken && !wasCancelled && !finished && !interrupted;
+        return mineResult(pos, start.blockId(), start.face(), broken, wasCancelled, timedOut);
+    }
+
+    @Override
+    public JsonObject useItem(InteractionHand hand, int holdTicks, BooleanSupplier cancelled) throws Exception {
+        InteractionHand effectiveHand = hand == null ? InteractionHand.MAIN_HAND : hand;
+        BooleanSupplier cancel = cancelled == null ? () -> false : cancelled;
+        UseItemStart start = IntegratedServerBridge.callServer(server -> {
+            ServerActionSupport.Context ctx = ServerActionSupport.requireContext(server);
+            ItemStack stack = ctx.player().getItemInHand(effectiveHand);
+            if (stack.isEmpty()) {
+                throw new IllegalStateException("Nothing in hand");
+            }
+            InteractionResult result = ctx.player().gameMode.useItem(ctx.player(), ctx.level(), stack, effectiveHand);
+            boolean using = false;
+            if (holdTicks > 0 && !ctx.player().isUsingItem()) {
+                ctx.player().startUsingItem(effectiveHand);
+            }
+            if (holdTicks > 0) {
+                using = ctx.player().isUsingItem() || (result != null && result.consumesAction());
+            }
+            return new UseItemStart(ctx, result == null ? "PASS" : result.name(), using);
+        }, 30);
+        int heldTicks = 0;
+        boolean wasCancelled = false;
+        if (holdTicks > 0 && start.started()) {
+            ServerActionSupport.Context ctx = start.context();
+            int[] ticks = {0};
+            CompletableFuture<Boolean> waitFuture = ServerActionScheduler.INSTANCE.await(() -> {
+                ticks[0]++;
+                return !ctx.player().isUsingItem() || ticks[0] >= holdTicks;
+            }, holdTicks * 50L + 1000L, cancel);
+            boolean completed = false;
+            boolean interrupted = false;
             try {
-                IntegratedServerBridge.callServer(server -> {
-                    ServerActionSupport.Context current = ServerActionSupport.requireContext(server);
-                    current.player().gameMode.handleBlockBreakAction(pos,
-                            ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK,
-                            faceRef.get(), current.level().getMaxBuildHeight(), 0);
-                    return null;
-                }, 10);
-            } catch (Exception ignored) {
+                completed = waitFuture.get();
+            } catch (InterruptedException e) {
+                interrupted = true;
+                waitFuture.cancel(true);
+            } catch (ExecutionException e) {
+                waitFuture.cancel(true);
+            }
+            wasCancelled = cancel.getAsBoolean();
+            boolean cancelNow = wasCancelled;
+            runOnServer(ctx.server(), () -> {
+                if (ctx.player().isUsingItem()) {
+                    if (cancelNow) {
+                        ctx.player().stopUsingItem();
+                    } else {
+                        ctx.player().releaseUsingItem();
+                    }
+                }
+            });
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            heldTicks = (wasCancelled || interrupted || !completed) ? 0 : ticks[0];
+        }
+        JsonObject out = new JsonObject();
+        out.addProperty("hand", effectiveHand == InteractionHand.OFF_HAND ? "offhand" : "main");
+        out.addProperty("result", start.result());
+        out.addProperty("holdTicks", holdTicks);
+        out.addProperty("heldTicks", heldTicks);
+        out.addProperty("cancelled", wasCancelled);
+        return out;
+    }
+
+    private static void abortMining(ServerActionSupport.Context ctx, BlockPos pos, Direction face) {
+        runOnServer(ctx.server(), () -> ctx.player().gameMode.handleBlockBreakAction(pos,
+                ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK, face,
+                ctx.level().getMaxBuildHeight(), 0));
+    }
+
+    private static void runOnServer(MinecraftServer server, Runnable task) {
+        if (server == null || !server.isRunning()) {
+            return;
+        }
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        server.execute(() -> {
+            try {
+                task.run();
+                done.complete(null);
+            } catch (Throwable t) {
+                done.completeExceptionally(t);
+            }
+        });
+        boolean interrupted = Thread.interrupted();
+        try {
+            done.get(5, TimeUnit.SECONDS);
+        } catch (Exception ignored) {
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
             }
         }
-        return mineResult(pos, blockRef.get(), faceRef.get(), broken, wasCancelled, timedOut);
+    }
+
+    private record StartMine(ServerActionSupport.Context context, String blockId, Direction face,
+                             boolean brokenAlready, String blockedReason) {
+    }
+
+    private record UseItemStart(ServerActionSupport.Context context, String result, boolean started) {
     }
 
     private static JsonObject mineResult(BlockPos pos, String blockId, Direction face, boolean broken,
@@ -116,77 +243,18 @@ public final class ServerBlockActions implements BlockActions {
         return out;
     }
 
-    @Override
-    public JsonObject useItem(InteractionHand hand, int holdTicks, BooleanSupplier cancelled) throws Exception {
-        InteractionHand effectiveHand = hand == null ? InteractionHand.MAIN_HAND : hand;
-        BooleanSupplier cancel = cancelled == null ? () -> false : cancelled;
-        AtomicReference<ServerActionSupport.Context> contextRef = new AtomicReference<>();
-        AtomicReference<String> resultRef = new AtomicReference<>("PASS");
-        boolean started = IntegratedServerBridge.callServer(server -> {
-            ServerActionSupport.Context ctx = ServerActionSupport.requireContext(server);
-            ItemStack stack = ctx.player().getItemInHand(effectiveHand);
-            if (stack.isEmpty()) {
-                throw new IllegalStateException("Nothing in hand");
-            }
-            InteractionResult result = ctx.player().gameMode.useItem(ctx.player(), ctx.level(), stack, effectiveHand);
-            resultRef.set(result == null ? "PASS" : result.name());
-            contextRef.set(ctx);
-            if (holdTicks > 0 && !ctx.player().isUsingItem()) {
-                ctx.player().startUsingItem(effectiveHand);
-            }
-            return holdTicks > 0 && (ctx.player().isUsingItem() || result != null && result.consumesAction());
-        }, 30);
-        int heldTicks = 0;
-        boolean wasCancelled = false;
-        if (holdTicks > 0 && started) {
-            ServerActionSupport.Context ctx = contextRef.get();
-            int[] ticks = {0};
-            boolean completed;
-            try {
-                completed = ServerActionScheduler.INSTANCE.await(() -> {
-                    ticks[0]++;
-                    return !ctx.player().isUsingItem() || ticks[0] >= holdTicks;
-                }, holdTicks * 50L + 1000L, cancel).get();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                completed = false;
-            }
-            heldTicks = ticks[0];
-            wasCancelled = cancel.getAsBoolean();
-            try {
-                IntegratedServerBridge.callServer(server -> {
-                    ServerActionSupport.Context current = ServerActionSupport.requireContext(server);
-                    if (current.player().isUsingItem()) {
-                        current.player().releaseUsingItem();
-                    }
-                    return null;
-                }, 10);
-            } catch (Exception ignored) {
-            }
-            if (wasCancelled) {
-                heldTicks = 0;
-            } else if (!completed) {
-                heldTicks = 0;
-            }
-        }
-        JsonObject out = new JsonObject();
-        out.addProperty("hand", effectiveHand == InteractionHand.OFF_HAND ? "offhand" : "main");
-        out.addProperty("result", resultRef.get());
-        out.addProperty("holdTicks", holdTicks);
-        out.addProperty("heldTicks", heldTicks);
-        out.addProperty("cancelled", wasCancelled);
-        return out;
-    }
-
-    private record StartResult(boolean broken) {
-    }
-
     private static boolean isDestroying(ServerPlayerGameMode gameMode) {
         try {
             Field field = ObfuscationReflectionHelper.findField(ServerPlayerGameMode.class, "f_9249_");
             return field.getBoolean(gameMode);
         } catch (Throwable t) {
-            return true;
+            try {
+                Field field = ServerPlayerGameMode.class.getDeclaredField("isDestroyingBlock");
+                field.setAccessible(true);
+                return field.getBoolean(gameMode);
+            } catch (Throwable ignored) {
+                return true;
+            }
         }
     }
 

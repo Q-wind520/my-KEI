@@ -1,7 +1,9 @@
 package top.qwind.mykei.action;
 
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -16,7 +18,17 @@ public final class IntegratedServerBridge {
         T run(MinecraftServer server) throws Exception;
     }
 
+    private static final Set<CompletableFuture<?>> PENDING = ConcurrentHashMap.newKeySet();
+
     private IntegratedServerBridge() {
+    }
+
+    public static void cancelPending(String reason) {
+        String message = reason == null || reason.isBlank() ? "Integrated server stopped" : reason;
+        for (CompletableFuture<?> future : List.copyOf(PENDING)) {
+            future.completeExceptionally(new IllegalStateException(message));
+        }
+        PENDING.clear();
     }
 
     public static MinecraftServer requirePrivateServer() throws Exception {
@@ -48,11 +60,14 @@ public final class IntegratedServerBridge {
             throw new IllegalStateException("Integrated server is not running");
         }
         CompletableFuture<T> future = new CompletableFuture<>();
+        PENDING.add(future);
         server.execute(() -> {
             try {
                 future.complete(task.run(server));
             } catch (Throwable t) {
                 future.completeExceptionally(t);
+            } finally {
+                PENDING.remove(future);
             }
         });
         try {
@@ -73,6 +88,8 @@ public final class IntegratedServerBridge {
                 throw exception;
             }
             throw new IllegalStateException(cause == null ? "Server action failed" : cause.getMessage(), cause);
+        } finally {
+            PENDING.remove(future);
         }
     }
 

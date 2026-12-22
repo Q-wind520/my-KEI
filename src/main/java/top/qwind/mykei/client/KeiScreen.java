@@ -124,7 +124,7 @@ public final class KeiScreen extends Screen {
 
         this.sendButton = this.addRenderableWidget(Button.builder(KeiAppearance.translatable("kei.button.send"), b -> submit())
                 .bounds(chatX + chatW - 90, inputY, 44, 20).build());
-        this.stopButton = this.addRenderableWidget(Button.builder(KeiAppearance.translatable("kei.button.stop"), b -> controller.stop())
+        this.stopButton = this.addRenderableWidget(Button.builder(KeiAppearance.translatable("kei.button.stop"), b -> KeiService.stopActive())
                 .bounds(chatX + chatW - 44, inputY, 44, 20).build());
 
         this.settingsButton = this.addRenderableWidget(Button.builder(
@@ -200,8 +200,14 @@ public final class KeiScreen extends Screen {
         int statusColor = controller != null && controller.isRunning() ? accent() : COLOR_MUTED;
         int statusX = this.width - textWidth(status) - 10;
         drawText(graphics, status, statusX, 11, statusColor, true);
-        String meta = I18n.get("kei.header.meta", permissionLabel(safePermission()), safeModel());
-        drawText(graphics, meta, Math.max(80, statusX - textWidth(meta) - 14), 11, COLOR_MUTED, false);
+        String permission = safePermission();
+        String meta = I18n.get("kei.header.meta", "● " + permissionLabel(permission), safeModel());
+        int metaColor = switch (permission == null ? "" : permission.toLowerCase(Locale.ROOT)) {
+            case "operator" -> INFO_RED;
+            case "play" -> INFO_GREEN;
+            default -> INFO_CYAN;
+        };
+        drawText(graphics, meta, Math.max(80, statusX - textWidth(meta) - 14), 11, metaColor, true);
 
         renderSidebar(graphics);
         renderChat(graphics);
@@ -714,9 +720,31 @@ public final class KeiScreen extends Screen {
         if (pending == null) {
             return;
         }
-        int cardY = this.height - 30 - 80;
+        int bottom = this.height - 30 - 8;
         int cardH = 72;
         boolean operatorAction = !pending.allowSession();
+        int maxSummaryWidth = Math.max(40, chatW - 24);
+        String summary = pending.summary() == null ? "" : pending.summary();
+        int lh = lineHeight();
+        int warningReserve = operatorAction ? lh + 4 : 4;
+        int maxLines = Math.max(1, (bottom - 44 - 30 - warningReserve - 26) / Math.max(1, lh));
+        List<String> lines = new ArrayList<>();
+        if (summary.isEmpty()) {
+            lines.add("");
+        } else {
+            lines.addAll(KeiAppearance.wrapPlain(this.font, summary, maxSummaryWidth));
+        }
+        if (lines.isEmpty()) {
+            lines.add("");
+        }
+        int shown = Math.min(lines.size(), maxLines);
+        if (lines.size() > shown) {
+            String last = lines.get(shown - 1);
+            lines = new ArrayList<>(lines.subList(0, shown));
+            lines.set(shown - 1, last + "...");
+        }
+        int extra = Math.max(0, (lines.size() - 1) * lh);
+        int cardY = bottom - cardH - extra;
         graphics.flush();
         graphics.fill(chatX, cardY, chatX + chatW, cardY + cardH, COLOR_CARD);
         graphics.fill(chatX, cardY, chatX + chatW, cardY + 1, operatorAction ? 0xFFFF8C8C : accent());
@@ -725,15 +753,11 @@ public final class KeiScreen extends Screen {
         graphics.fill(chatX + chatW - 1, cardY, chatX + chatW, cardY + cardH, operatorAction ? 0xFFFF8C8C : accent());
         String title = I18n.get("kei.confirm.title", pending.toolName());
         drawText(graphics, title, chatX + 10, cardY + 8, operatorAction ? 0xFFFF8C8C : brightAccent(), true);
-        int maxSummaryWidth = Math.max(40, chatW - 24);
-        String summary = pending.summary() == null ? "" : pending.summary();
-        if (textWidth(summary) > maxSummaryWidth) {
-            while (summary.length() > 1 && textWidth(summary + "...") > maxSummaryWidth) {
-                summary = summary.substring(0, summary.length() - 1);
-            }
-            summary = summary + "...";
+        int y = cardY + 20;
+        for (String line : lines) {
+            drawText(graphics, line, chatX + 10, y, COLOR_TEXT, true);
+            y += lh;
         }
-        drawText(graphics, summary, chatX + 10, cardY + 20, COLOR_TEXT, true);
         if (operatorAction) {
             String warning = I18n.get("kei.confirm.operator_warning");
             if (textWidth(warning) > maxSummaryWidth) {
@@ -742,7 +766,7 @@ public final class KeiScreen extends Screen {
                 }
                 warning = warning + "...";
             }
-            drawText(graphics, warning, chatX + 10, cardY + 32, 0xFFFF8C8C, true);
+            drawText(graphics, warning, chatX + 10, cardY + cardH - 40, 0xFFFF8C8C, true);
         }
     }
 
@@ -808,6 +832,9 @@ public final class KeiScreen extends Screen {
 
     @Override
     public void onClose() {
+        if (controller != null && controller.pendingConfirmation() != null) {
+            controller.resolveConfirmation(ConfirmationResult.DENY);
+        }
         top.qwind.mykei.action.ActionController actions = KeiService.actionController();
         if (actions != null && actions.isActive()) {
             KeiService.stopActive();

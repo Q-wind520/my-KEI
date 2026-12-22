@@ -201,9 +201,10 @@ public final class KeiService {
         registry.register(new QuestChapterTool(knowledge));
 
         Path logFile = gameDir.resolve("logs").resolve("latest.log");
-        registry.register(new LogsTailTool(logFile, apiKey));
-        registry.register(new LogsSearchTool(logFile, apiKey));
-        registry.register(new ConfigReadTool(configDir, apiKey));
+        registry.setLiveSecretSupplier(KeiConfig::apiKey);
+        registry.register(new LogsTailTool(logFile, KeiConfig::apiKey, apiKey));
+        registry.register(new LogsSearchTool(logFile, KeiConfig::apiKey, apiKey));
+        registry.register(new ConfigReadTool(configDir, KeiConfig::apiKey));
 
         HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
         registry.register(new WebSearchTool(new WebSearchClient(httpClient),
@@ -237,6 +238,11 @@ public final class KeiService {
                 KeiConfig.maxToolRounds(),
                 () -> KeiConfig.apiKey(),
                 KeiConfig::permissionLevel);
+        created.setStopHook(() -> {
+            if (actionGate != null) {
+                actionGate.controller().cancel();
+            }
+        });
         registry.setConfirmationHandler(created);
         return created;
     }

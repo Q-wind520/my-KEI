@@ -62,6 +62,7 @@ public final class KeiChatController implements ConfirmationHandler {
     private volatile String lastError;
     private volatile AtomicBoolean currentCancel;
     private volatile Thread workerThread;
+    private volatile Runnable stopHook;
     private PendingRequest pending;
 
     public KeiChatController(ChatModel model, SessionStore store, ToolRegistry registry, Executor executor,
@@ -202,6 +203,10 @@ public final class KeiChatController implements ConfirmationHandler {
         return future;
     }
 
+    public void setStopHook(Runnable stopHook) {
+        this.stopHook = stopHook;
+    }
+
     public synchronized ChatSession newSession() {
         if (running) {
             return null;
@@ -316,6 +321,13 @@ public final class KeiChatController implements ConfirmationHandler {
         }
         if (worker != null && worker != Thread.currentThread()) {
             worker.interrupt();
+        }
+        Runnable hook = stopHook;
+        if (hook != null) {
+            try {
+                hook.run();
+            } catch (RuntimeException ignored) {
+            }
         }
     }
 

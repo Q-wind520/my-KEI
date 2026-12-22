@@ -7,14 +7,12 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import top.qwind.mykei.action.ActionController;
 import top.qwind.mykei.action.ActionGate;
@@ -31,6 +29,7 @@ public final class ToolRegistry {
     private final int maxResultChars;
     private final java.util.function.BooleanSupplier confirmWrites;
     private final List<String> secrets;
+    private volatile java.util.function.Supplier<String> liveSecret = () -> "";
     private volatile ActionGate actionGate = ActionGate.noop();
     private final Map<String, KeiTool> tools = new LinkedHashMap<>();
     private final Set<String> sessionApproved = new HashSet<>();
@@ -54,6 +53,11 @@ public final class ToolRegistry {
             }
         }
         this.secrets = List.copyOf(collected);
+    }
+
+    public void setLiveSecretSupplier(java.util.function.Supplier<String> supplier) {
+        this.liveSecret = supplier == null ? () -> "" : supplier;
+        this.audit.setDynamicSecret(this.liveSecret);
     }
 
     public void setConfirmationHandler(ConfirmationHandler confirmation) {
@@ -115,6 +119,8 @@ public final class ToolRegistry {
             } else if (permission == null || permission.ordinal() < tool.permission().ordinal()) {
                 result = ToolResult.error("Permission denied: " + tool.name() + " requires "
                         + tool.permission().id() + ", current is " + (permission == null ? "none" : permission.id()));
+            } else if (tool.mutating() && !actionGate.ensureWritableVisible()) {
+                result = ToolResult.error("Write actions require KEI OS to be visible");
             } else {
                 ConfirmationMode mode = modeOf(tool);
                 ConfirmationResult decision = ConfirmationResult.ALLOW_ONCE;
@@ -189,7 +195,12 @@ public final class ToolRegistry {
         if (raw == null) {
             raw = "";
         }
-        String redacted = SecretRedactor.redactAll(raw, secrets);
+        List<String> currentSecrets = new ArrayList<>(secrets);
+        String live = liveSecret.get();
+        if (live != null && !live.isEmpty() && !currentSecrets.contains(live)) {
+            currentSecrets.add(live);
+        }
+        String redacted = SecretRedactor.redactAll(raw, currentSecrets);
         return redacted.length() > 500 ? redacted.substring(0, 500) : redacted;
     }
 
@@ -226,6 +237,7 @@ public final class ToolRegistry {
                     return ToolResult.error("Write actions require KEI OS to be visible");
                 }
                 token = actions.begin(tool.name(), preview);
+                gate.onMutatingToolStarted(tool.name());
                 final ActionController.ActionToken activeToken = token;
                 effectiveCancel = () -> cancel.getAsBoolean() || actions.isCancelled();
             }

@@ -120,4 +120,14 @@ class BlockToolsTest {
         assertFalse(tool.execute(args("{\"hand\":\"left\"}"), ToolContext.none()).ok());
         assertEquals(2, actions.calls.size());
     }
+
+    @Test
+    void itemUseCancelledDataReturnsCancelledError() throws Exception {
+        FakeActions actions = new FakeActions();
+        actions.result = args("{\"cancelled\":true}");
+        ItemUseTool tool = new ItemUseTool(actions);
+        ToolResult result = tool.execute(args("{\"holdTicks\":20}"), ToolContext.none());
+        assertFalse(result.ok());
+        assertTrue(result.error().toLowerCase().contains("cancel"));
+    }
 }

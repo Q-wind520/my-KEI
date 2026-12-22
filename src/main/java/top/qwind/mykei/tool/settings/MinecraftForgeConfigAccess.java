@@ -28,6 +28,9 @@ public final class MinecraftForgeConfigAccess implements ForgeConfigAccess {
         return KeiThreads.callClient(() -> {
             JsonArray out = new JsonArray();
             for (ModConfig config : allConfigs()) {
+                if (isProtectedConfig(config.getModId(), config.getFileName())) {
+                    continue;
+                }
                 JsonObject item = new JsonObject();
                 item.addProperty("mod", config.getModId());
                 item.addProperty("type", typeName(config));
@@ -308,7 +311,16 @@ public final class MinecraftForgeConfigAccess implements ForgeConfigAccess {
             throw new IllegalArgumentException("Ambiguous mod config for " + mod
                     + "; specify type (client/common/server)");
         }
-        return matches.get(0);
+        ModConfig found = matches.get(0);
+        if (isProtectedConfig(found.getModId(), found.getFileName())) {
+            throw new IllegalArgumentException("mykei-client.toml is protected; use KEI OS settings");
+        }
+        return found;
+    }
+
+    public static boolean isProtectedConfig(String modId, String fileName) {
+        return (modId != null && "mykei".equalsIgnoreCase(modId))
+                || (fileName != null && "mykei-client.toml".equalsIgnoreCase(fileName));
     }
 
     private static ForgeConfigSpec.ConfigValue<?> findValue(ModConfig config, String path) {

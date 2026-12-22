@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import top.qwind.mykei.action.ActionController;
 import top.qwind.mykei.action.ActionGate;
+import top.qwind.mykei.tool.web.WebSearchTool;
 import org.junit.jupiter.api.io.TempDir;
 
 class ToolRegistryTest {
@@ -387,5 +388,57 @@ class ToolRegistryTest {
         ToolResult result = registry.execute("legacy.tool", new JsonObject(), PermissionLevel.OBSERVE);
         assertTrue(result.ok());
         assertEquals("legacy-ok", result.data().getAsString());
+    }
+
+    @Test
+    void realWebSearchKeepsMandatoryConfirmationAndIsNotMutating() {
+        WebSearchTool web = new WebSearchTool(null, "https://example.invalid/?q=%s", 1);
+        assertTrue(web.alwaysConfirm());
+        assertFalse(web.mutating());
+        AtomicInteger confirmations = new AtomicInteger();
+        AtomicBoolean confirmWrites = new AtomicBoolean(false);
+        ToolRegistry registry = new ToolRegistry(dir_web(), (n, a, s) -> {
+            confirmations.incrementAndGet();
+            return CompletableFuture.completedFuture(ConfirmationResult.DENY);
+        }, 8000, confirmWrites::get);
+        registry.register(web);
+        JsonObject args = new JsonObject();
+        args.addProperty("query", "test");
+        ToolResult denied = registry.execute("web.search", args, PermissionLevel.OBSERVE);
+        assertFalse(denied.ok());
+        assertEquals(1, confirmations.get());
+
+        ToolRegistry registry2 = new ToolRegistry(dir_web2(), (n, a, s) -> {
+            confirmations.incrementAndGet();
+            return CompletableFuture.completedFuture(ConfirmationResult.ALLOW_SESSION);
+        }, 8000, confirmWrites::get);
+        registry2.register(new WebSearchTool(null, "https://example.invalid/?q=%s", 1));
+        registry2.execute("web.search", args, PermissionLevel.OPERATOR);
+        registry2.execute("web.search", args, PermissionLevel.OPERATOR);
+        assertEquals(2, confirmations.get(), "ALLOW_SESSION should be honoured for ALWAYS tools even as operator");
+    }
+
+    private static Path dir_web() {
+        return Path.of(System.getProperty("java.io.tmpdir"), "mykei-test-web-" + System.nanoTime());
+    }
+
+    private static Path dir_web2() {
+        return Path.of(System.getProperty("java.io.tmpdir"), "mykei-test-web2-" + System.nanoTime());
+    }
+
+    @Test
+    void visibilityGateIsCheckedBeforeAskingConfirmation(@TempDir Path dir) {
+        TestGate gate = new TestGate(false);
+        AtomicInteger confirmations = new AtomicInteger();
+        ToolRegistry registry = new ToolRegistry(dir, (n, a, s) -> {
+            confirmations.incrementAndGet();
+            return CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE);
+        }, 8000);
+        registry.setActionGate(gate);
+        registry.register(policyTool("play.tool", PermissionLevel.PLAY, true, false, null,
+                args -> ToolResult.ok(new JsonPrimitive("ok"))));
+        ToolResult result = registry.execute("play.tool", new JsonObject(), PermissionLevel.PLAY);
+        assertFalse(result.ok());
+        assertEquals(0, confirmations.get(), "confirmation must not be requested when the write is not allowed");
     }
 }

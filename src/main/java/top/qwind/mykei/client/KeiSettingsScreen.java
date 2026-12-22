@@ -474,13 +474,8 @@ public final class KeiSettingsScreen extends Screen {
             drawWrappedAt(graphics, I18n.get("kei.settings.permissions." + levels[i] + ".desc"),
                     descX, y + 2, descW, 2, COLOR_TEXT);
         }
-        int y = drawWrappedAt(graphics, I18n.get("kei.settings.permissions.warning"),
+        drawWrappedAt(graphics, I18n.get("kei.settings.permissions.warning"),
                 margin, 156, contentW, 2, COLOR_ERROR);
-        y += 4;
-        boolean confirm = safeConfirmWrites();
-        drawWrappedAt(graphics, I18n.get(confirm ? "kei.settings.permissions.confirm_on"
-                : "kei.settings.permissions.confirm_off"), margin, 184, contentW, 1,
-                confirm ? COLOR_SUCCESS : COLOR_MUTED);
     }
 
     private void drawAbout(GuiGraphics graphics, int margin, int contentW) {

@@ -19,7 +19,7 @@ import top.qwind.mykei.util.KeiThreads;
 
 public final class InputSimulator implements InputActions {
     private record PendingRelease(double x, double y, int button, Screen screen,
-                                  CompletableFuture<JsonObject> future) {
+                                  CompletableFuture<JsonObject> future, InputSimulationState state) {
     }
 
     private static final AtomicReference<PendingRelease> PENDING_RELEASE = new AtomicReference<>();
@@ -61,7 +61,7 @@ public final class InputSimulator implements InputActions {
             }
             boolean pressed = screen.mouseClicked(x, y, buttonId);
             state.pressButton(buttonId);
-            PendingRelease pending = new PendingRelease(x, y, buttonId, screen, future);
+            PendingRelease pending = new PendingRelease(x, y, buttonId, screen, future, state);
             PENDING_RELEASE.set(pending);
             future.whenComplete((value, error) -> {
                 if (future.isCancelled()) {
@@ -92,7 +92,10 @@ public final class InputSimulator implements InputActions {
 
     public static void tickPendingRelease() {
         PendingRelease pending = PENDING_RELEASE.getAndSet(null);
-        if (pending == null || pending.future().isDone()) {
+        if (pending == null) {
+            return;
+        }
+        if (pending.future().isDone()) {
             return;
         }
         try {
@@ -108,13 +111,22 @@ public final class InputSimulator implements InputActions {
             pending.future().complete(out);
         } catch (Throwable t) {
             pending.future().completeExceptionally(t);
+        } finally {
+            if (pending.state() != null) {
+                pending.state().releaseButton(pending.button());
+            }
         }
     }
 
     public static void clearPendingRelease() {
         PendingRelease pending = PENDING_RELEASE.getAndSet(null);
-        if (pending != null && !pending.future().isDone()) {
-            pending.future().completeExceptionally(new IllegalStateException("Cancelled"));
+        if (pending != null) {
+            if (pending.state() != null) {
+                pending.state().releaseButton(pending.button());
+            }
+            if (!pending.future().isDone()) {
+                pending.future().completeExceptionally(new IllegalStateException("Cancelled"));
+            }
         }
     }
 

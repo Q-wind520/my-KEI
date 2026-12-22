@@ -13,8 +13,10 @@ import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Supplier;
 import top.qwind.mykei.config.SecretRedactor;
 
 public final class AuditLogger {
@@ -23,12 +25,27 @@ public final class AuditLogger {
 
     private final Path directory;
     private final List<String> secrets;
+    private volatile Supplier<String> dynamicSecret = () -> "";
 
     public AuditLogger(Path directory, String... secrets) {
         this.directory = directory;
         this.secrets = Arrays.stream(secrets)
                 .filter(s -> s != null && !s.isEmpty())
                 .toList();
+    }
+
+    public void setDynamicSecret(Supplier<String> supplier) {
+        this.dynamicSecret = supplier == null ? () -> "" : supplier;
+    }
+
+    private List<String> currentSecrets() {
+        String live = dynamicSecret.get();
+        if (live == null || live.isEmpty() || secrets.contains(live)) {
+            return secrets;
+        }
+        List<String> combined = new ArrayList<>(secrets);
+        combined.add(live);
+        return combined;
     }
 
     public synchronized void log(JsonObject entry) {
@@ -56,7 +73,7 @@ public final class AuditLogger {
         }
         if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
             String value = element.getAsString();
-            return new JsonPrimitive(SecretRedactor.redactAll(value, secrets));
+            return new JsonPrimitive(SecretRedactor.redactAll(value, currentSecrets()));
         }
         if (element.isJsonObject()) {
             JsonObject source = element.getAsJsonObject();

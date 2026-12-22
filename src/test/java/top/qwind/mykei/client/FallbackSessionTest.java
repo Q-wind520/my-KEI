@@ -66,4 +66,17 @@ class FallbackSessionTest {
         assertFalse(session.isActive());
         assertFalse(session.wantsReopen());
     }
+
+    @Test
+    void tracksExpectedFallbackScreenToDetectManualNavigation() {
+        FallbackSession session = new FallbackSession();
+        Object chest = new Object();
+        Object other = new Object();
+        session.begin(true, chest);
+        assertFalse(session.isUnexpectedScreen(null));
+        assertFalse(session.isUnexpectedScreen(chest));
+        assertTrue(session.isUnexpectedScreen(other));
+        session.reset();
+        assertFalse(session.isUnexpectedScreen(other));
+    }
 }

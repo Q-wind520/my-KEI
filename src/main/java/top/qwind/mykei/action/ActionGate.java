@@ -5,6 +5,9 @@ public interface ActionGate {
 
     ActionController controller();
 
+    default void onMutatingToolStarted(String toolName) {
+    }
+
     static ActionGate noop() {
         return new ActionGate() {
             private final ActionController controller = new ActionController();
