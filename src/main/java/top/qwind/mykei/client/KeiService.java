@@ -12,6 +12,7 @@ import top.qwind.mykei.action.ChatActions;
 import top.qwind.mykei.action.ClientChatActions;
 import top.qwind.mykei.action.ContainerActions;
 import top.qwind.mykei.action.EntityActions;
+import top.qwind.mykei.action.InputActions;
 import top.qwind.mykei.action.InventoryActions;
 import top.qwind.mykei.action.ServerBlockActions;
 import top.qwind.mykei.action.ServerContainerActions;
@@ -35,6 +36,11 @@ import top.qwind.mykei.tool.game.CommandService;
 import top.qwind.mykei.tool.game.EntityAttackTool;
 import top.qwind.mykei.tool.game.EntityInteractTool;
 import top.qwind.mykei.tool.game.GameQueries;
+import top.qwind.mykei.tool.game.InputClickTool;
+import top.qwind.mykei.tool.game.InputKeyTool;
+import top.qwind.mykei.tool.game.InputMouseMoveTool;
+import top.qwind.mykei.tool.game.InputScrollTool;
+import top.qwind.mykei.tool.game.InputTextTool;
 import top.qwind.mykei.tool.game.InventoryMoveTool;
 import top.qwind.mykei.tool.game.InventorySelectTool;
 import top.qwind.mykei.tool.game.ItemUseTool;
@@ -73,6 +79,7 @@ import top.qwind.mykei.web.WebSearchClient;
 public final class KeiService {
     private static KeiChatController controller;
     private static ClientActionGate actionGate;
+    private static InputSimulator inputSimulator;
 
     private KeiService() {
     }
@@ -87,6 +94,7 @@ public final class KeiService {
     public static synchronized void reset() {
         controller = null;
         actionGate = null;
+        inputSimulator = null;
     }
 
     public static synchronized KeiChatController controllerIfCreated() {
@@ -97,6 +105,17 @@ public final class KeiService {
         return actionGate == null ? null : actionGate.controller();
     }
 
+    public static synchronized void releaseInputIfIdle() {
+        if (inputSimulator == null) {
+            return;
+        }
+        if (controller == null || !controller.isRunning()) {
+            if (inputSimulator.hasHeldInput()) {
+                inputSimulator.releaseAll();
+            }
+        }
+    }
+
     public static synchronized boolean stopActive() {
         if (controller == null) {
             return false;
@@ -104,6 +123,9 @@ public final class KeiService {
         controller.stop();
         if (actionGate != null) {
             actionGate.controller().cancel();
+        }
+        if (inputSimulator != null) {
+            inputSimulator.releaseAll();
         }
         return true;
     }
@@ -149,6 +171,13 @@ public final class KeiService {
         registry.register(new ContainerPutTool(containerActions));
         ChatActions chatActions = new ClientChatActions();
         registry.register(new ChatSendTool(chatActions));
+        InputSimulator simulator = new InputSimulator();
+        inputSimulator = simulator;
+        registry.register(new InputMouseMoveTool(simulator));
+        registry.register(new InputClickTool(simulator));
+        registry.register(new InputKeyTool(simulator));
+        registry.register(new InputScrollTool(simulator));
+        registry.register(new InputTextTool(simulator));
 
         MinecraftKnowledgeBase knowledge = new MinecraftKnowledgeBase(gameDir);
         registry.register(new ItemsSearchTool(knowledge));

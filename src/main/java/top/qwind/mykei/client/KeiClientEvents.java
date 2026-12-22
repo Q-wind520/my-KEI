@@ -128,6 +128,7 @@ public final class KeiClientEvents {
         while (KeiKeys.OPEN_KEI.consumeClick()) {
             Minecraft.getInstance().setScreen(new KeiScreen());
         }
+        KeiService.releaseInputIfIdle();
         KeiChatController controller = KeiService.controllerIfCreated();
         if (controller != null && controller.pendingConfirmation() != null) {
             Minecraft minecraft = Minecraft.getInstance();

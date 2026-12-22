@@ -1,0 +1,191 @@
+package top.qwind.mykei.client;
+
+import com.google.gson.JsonObject;
+import java.lang.reflect.Field;
+import java.util.Locale;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.inventory.Slot;
+import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
+import top.qwind.mykei.action.InputActions;
+import top.qwind.mykei.action.InputSimulationState;
+import top.qwind.mykei.action.KeyNames;
+import top.qwind.mykei.util.KeiThreads;
+
+public final class InputSimulator implements InputActions {
+    private final InputSimulationState state = new InputSimulationState();
+
+    @Override
+    public JsonObject mouseMove(int x, int y) throws Exception {
+        return KeiThreads.callClient(() -> {
+            Screen screen = requireExternalScreen();
+            screen.mouseMoved(x, y);
+            return result(screen, "move", x, y);
+        });
+    }
+
+    @Override
+    public JsonObject click(int x, int y, String button) throws Exception {
+        int buttonId = buttonId(button);
+        return KeiThreads.callClient(() -> {
+            Screen screen = requireExternalScreen();
+            screen.mouseMoved(x, y);
+            updateHoveredSlot(screen, x, y);
+            boolean down = screen.mouseClicked(x, y, buttonId);
+            state.pressButton(buttonId);
+            boolean up = screen.mouseReleased(x, y, buttonId);
+            state.releaseButton(buttonId);
+            JsonObject out = result(screen, "click", x, y);
+            out.addProperty("button", button == null ? "left" : button.toLowerCase(Locale.ROOT));
+            out.addProperty("handled", down || up);
+            return out;
+        });
+    }
+
+    @Override
+    public JsonObject key(String keyName, String action, int modifiers) throws Exception {
+        int keyCode = KeyNames.resolve(keyName);
+        String mode = action == null || action.isBlank() ? "tap" : action.trim().toLowerCase(Locale.ROOT);
+        if (!mode.equals("tap") && !mode.equals("press") && !mode.equals("release")) {
+            throw new IllegalArgumentException("action must be tap, press or release");
+        }
+        return KeiThreads.callClient(() -> {
+            Screen screen = requireExternalScreen();
+            if (mode.equals("tap") || mode.equals("press")) {
+                screen.keyPressed(keyCode, 0, modifiers);
+                state.pressKey(keyCode);
+            }
+            if (mode.equals("tap") || mode.equals("release")) {
+                screen.keyReleased(keyCode, 0, modifiers);
+                state.releaseKey(keyCode);
+            }
+            JsonObject out = new JsonObject();
+            out.addProperty("key", keyName);
+            out.addProperty("keyCode", keyCode);
+            out.addProperty("action", mode);
+            Minecraft minecraft = Minecraft.getInstance();
+            out.addProperty("screen", minecraft.screen == null ? "none" : minecraft.screen.getClass().getSimpleName());
+            return out;
+        });
+    }
+
+    @Override
+    public JsonObject scroll(int x, int y, double delta) throws Exception {
+        return KeiThreads.callClient(() -> {
+            Screen screen = requireExternalScreen();
+            screen.mouseScrolled(x, y, delta);
+            JsonObject out = result(screen, "scroll", x, y);
+            out.addProperty("delta", delta);
+            return out;
+        });
+    }
+
+    @Override
+    public JsonObject typeText(String text) throws Exception {
+        return KeiThreads.callClient(() -> {
+            Screen screen = requireExternalScreen();
+            int typed = 0;
+            for (int i = 0; i < text.length(); i++) {
+                char c = text.charAt(i);
+                if (screen.charTyped(c, 0)) {
+                    typed++;
+                }
+            }
+            JsonObject out = new JsonObject();
+            out.addProperty("typed", typed);
+            out.addProperty("length", text.length());
+            out.addProperty("screen", Minecraft.getInstance().screen == null ? "none"
+                    : Minecraft.getInstance().screen.getClass().getSimpleName());
+            return out;
+        });
+    }
+
+    @Override
+    public void releaseAll() {
+        try {
+            KeiThreads.callClient(() -> {
+                InputSimulationState.Released released = state.releaseAllState();
+                if (released.keys().isEmpty() && released.buttons().isEmpty()) {
+                    return null;
+                }
+                Minecraft minecraft = Minecraft.getInstance();
+                Screen screen = minecraft == null ? null : minecraft.screen;
+                if (screen != null && !(screen instanceof KeiScreen) && !(screen instanceof KeiSettingsScreen)) {
+                    for (int key : released.keys()) {
+                        try {
+                            screen.keyReleased(key, 0, 0);
+                        } catch (RuntimeException ignored) {
+                        }
+                    }
+                    for (int button : released.buttons()) {
+                        try {
+                            screen.mouseReleased(0, 0, button);
+                        } catch (RuntimeException ignored) {
+                        }
+                    }
+                }
+                return null;
+            });
+        } catch (Exception e) {
+            state.releaseAll();
+        }
+    }
+
+    public boolean hasHeldInput() {
+        return state.heldKeyCount() > 0 || state.heldButtonCount() > 0;
+    }
+
+    private static Screen requireExternalScreen() {
+        Minecraft minecraft = Minecraft.getInstance();
+        Screen screen = minecraft == null ? null : minecraft.screen;
+        if (screen == null) {
+            throw new IllegalStateException("Input fallback requires an open game screen");
+        }
+        if (screen instanceof KeiScreen || screen instanceof KeiSettingsScreen) {
+            throw new IllegalStateException("Input fallback refuses to operate KEI OS");
+        }
+        return screen;
+    }
+
+    private static int buttonId(String button) {
+        String value = button == null || button.isBlank() ? "left" : button.trim().toLowerCase(Locale.ROOT);
+        return switch (value) {
+            case "left" -> 0;
+            case "middle" -> 2;
+            case "right" -> 1;
+            default -> throw new IllegalArgumentException("button must be left, right or middle");
+        };
+    }
+
+    private static JsonObject result(Screen screen, String action, int x, int y) {
+        Minecraft minecraft = Minecraft.getInstance();
+        JsonObject out = new JsonObject();
+        out.addProperty("action", action);
+        out.addProperty("x", x);
+        out.addProperty("y", y);
+        out.addProperty("screen", minecraft.screen == null ? "none" : minecraft.screen.getClass().getSimpleName());
+        return out;
+    }
+
+    private static void updateHoveredSlot(Screen screen, double x, double y) {
+        if (!(screen instanceof AbstractContainerScreen<?> containerScreen)) {
+            return;
+        }
+        try {
+            int left = containerScreen.getGuiLeft();
+            int top = containerScreen.getGuiTop();
+            Slot hovered = null;
+            for (Slot slot : containerScreen.getMenu().slots) {
+                if (x >= left + slot.x && x < left + slot.x + 16
+                        && y >= top + slot.y && y < top + slot.y + 16) {
+                    hovered = slot;
+                    break;
+                }
+            }
+            Field field = ObfuscationReflectionHelper.findField(AbstractContainerScreen.class, "f_97734_");
+            field.set(containerScreen, hovered);
+        } catch (Throwable ignored) {
+        }
+    }
+}
