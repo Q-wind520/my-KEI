@@ -70,4 +70,13 @@ class FileToolsTest {
         assertTrue(redacted.contains("\"privateKey\": \"***\""));
         assertTrue(redacted.contains("\"url\": \"https://api.deepseek.com\""));
     }
+
+    @Test
+    void detectsSensitiveAssignments() {
+        assertFalse(FileTools.containsSensitiveData("renderDistance = 12\ntitle = \"hello\""));
+        assertTrue(FileTools.containsSensitiveData("apiKey = \"sk-abc\""));
+        assertTrue(FileTools.containsSensitiveData("password: hunter2"));
+        assertFalse(FileTools.containsSensitiveData(null));
+        assertFalse(FileTools.containsSensitiveData(""));
+    }
 }

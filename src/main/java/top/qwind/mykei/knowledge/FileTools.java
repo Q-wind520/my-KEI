@@ -104,6 +104,13 @@ public final class FileTools {
         return content;
     }
 
+    public static boolean containsSensitiveData(String text) {
+        if (text == null || text.isEmpty()) {
+            return false;
+        }
+        return SECRET_LINE.matcher(text).find();
+    }
+
     public static String redactConfigText(String text, String apiKey) {
         if (text == null || text.isEmpty()) {
             return "";
