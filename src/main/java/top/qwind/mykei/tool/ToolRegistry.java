@@ -16,6 +16,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import top.qwind.mykei.action.ActionController;
+import top.qwind.mykei.action.ActionGate;
 import top.qwind.mykei.agent.ToolSchema;
 import top.qwind.mykei.config.SecretRedactor;
 
@@ -29,6 +31,7 @@ public final class ToolRegistry {
     private final int maxResultChars;
     private final java.util.function.BooleanSupplier confirmWrites;
     private final List<String> secrets;
+    private volatile ActionGate actionGate = ActionGate.noop();
     private final Map<String, KeiTool> tools = new LinkedHashMap<>();
     private final Set<String> sessionApproved = new HashSet<>();
 
@@ -55,6 +58,10 @@ public final class ToolRegistry {
 
     public void setConfirmationHandler(ConfirmationHandler confirmation) {
         this.confirmation = confirmation == null ? ConfirmationHandler.denyAll() : confirmation;
+    }
+
+    public void setActionGate(ActionGate actionGate) {
+        this.actionGate = actionGate == null ? ActionGate.noop() : actionGate;
     }
 
     public void register(KeiTool tool) {
@@ -125,7 +132,7 @@ public final class ToolRegistry {
                 } else if (cancel.getAsBoolean()) {
                     result = ToolResult.error("Cancelled");
                 } else {
-                    result = runTool(tool, safeArgs);
+                    result = runTool(tool, safeArgs, preview, cancel);
                 }
             }
             if (!result.truncated() && result.toJson().length() > maxResultChars) {
@@ -208,10 +215,28 @@ public final class ToolRegistry {
         }
     }
 
-    private ToolResult runTool(KeiTool tool, JsonObject args) {
+    private ToolResult runTool(KeiTool tool, JsonObject args, String preview, BooleanSupplier cancel) {
         try {
-            ToolResult result = tool.execute(args);
-            return result == null ? ToolResult.error("Tool returned no result: " + tool.name()) : result;
+            ActionGate gate = actionGate;
+            ActionController actions = gate.controller();
+            ActionController.ActionToken token = null;
+            BooleanSupplier effectiveCancel = cancel;
+            if (tool.mutating()) {
+                if (!gate.ensureWritableVisible()) {
+                    return ToolResult.error("Write actions require KEI OS to be visible");
+                }
+                token = actions.begin(tool.name(), preview);
+                final ActionController.ActionToken activeToken = token;
+                effectiveCancel = () -> cancel.getAsBoolean() || actions.isCancelled();
+            }
+            try {
+                ToolResult result = tool.execute(args, new ToolContext(effectiveCancel, actions));
+                return result == null ? ToolResult.error("Tool returned no result: " + tool.name()) : result;
+            } finally {
+                if (token != null) {
+                    actions.end(token);
+                }
+            }
         } catch (Throwable t) {
             return ToolResult.error("Tool failed: " + safeMessage(t));
         }

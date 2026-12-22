@@ -789,6 +789,16 @@ public final class KeiScreen extends Screen {
     }
 
     @Override
+    public void onClose() {
+        top.qwind.mykei.action.ActionController actions = KeiService.actionController();
+        if (actions != null && actions.isActive()) {
+            KeiService.stopActive();
+            actions.cancel();
+        }
+        super.onClose();
+    }
+
+    @Override
     public boolean isPauseScreen() {
         return false;
     }

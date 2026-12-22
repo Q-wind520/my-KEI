@@ -1,0 +1,36 @@
+package top.qwind.mykei.client;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import top.qwind.mykei.action.ActionController;
+import top.qwind.mykei.action.ActionGate;
+import top.qwind.mykei.util.KeiThreads;
+
+public final class ClientActionGate implements ActionGate {
+    private final ActionController controller = new ActionController();
+
+    @Override
+    public boolean ensureWritableVisible() {
+        try {
+            return KeiThreads.callClient(() -> {
+                Minecraft minecraft = Minecraft.getInstance();
+                if (minecraft == null || minecraft.isPaused()) {
+                    return false;
+                }
+                Screen screen = minecraft.screen;
+                if (screen instanceof KeiScreen || screen instanceof KeiSettingsScreen) {
+                    return true;
+                }
+                minecraft.setScreen(new KeiScreen());
+                return true;
+            });
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @Override
+    public ActionController controller() {
+        return controller;
+    }
+}

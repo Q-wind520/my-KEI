@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.Executors;
 import net.minecraftforge.fml.loading.FMLPaths;
+import top.qwind.mykei.action.ActionController;
 import top.qwind.mykei.agent.ChatModel;
 import top.qwind.mykei.agent.OpenAiClient;
 import top.qwind.mykei.config.KeiConfig;
@@ -39,6 +40,7 @@ import top.qwind.mykei.web.WebSearchClient;
 
 public final class KeiService {
     private static KeiChatController controller;
+    private static ClientActionGate actionGate;
 
     private KeiService() {
     }
@@ -52,6 +54,15 @@ public final class KeiService {
 
     public static synchronized void reset() {
         controller = null;
+        actionGate = null;
+    }
+
+    public static synchronized KeiChatController controllerIfCreated() {
+        return controller;
+    }
+
+    public static synchronized ActionController actionController() {
+        return actionGate == null ? null : actionGate.controller();
     }
 
     public static synchronized boolean stopActive() {
@@ -59,6 +70,9 @@ public final class KeiService {
             return false;
         }
         controller.stop();
+        if (actionGate != null) {
+            actionGate.controller().cancel();
+        }
         return true;
     }
 
@@ -73,6 +87,10 @@ public final class KeiService {
                 KeiConfig.maxToolResultChars(),
                 KeiConfig::confirmWrites,
                 apiKey);
+
+        ClientActionGate gate = new ClientActionGate();
+        actionGate = gate;
+        registry.setActionGate(gate);
 
         GameQueries queries = new MinecraftGameQueries(gameDir);
         registry.register(new GameStateTool(queries));

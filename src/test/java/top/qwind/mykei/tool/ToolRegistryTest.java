@@ -12,7 +12,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import top.qwind.mykei.action.ActionController;
+import top.qwind.mykei.action.ActionGate;
 import org.junit.jupiter.api.io.TempDir;
 
 class ToolRegistryTest {
@@ -279,5 +285,107 @@ class ToolRegistryTest {
         ToolResult result = registry.execute("confirm.tool", new JsonObject(), PermissionLevel.OBSERVE);
         assertFalse(result.ok());
         assertFalse(executed.get());
+    }
+
+    private static final class TestGate implements ActionGate {
+        final ActionController controller = new ActionController();
+        final boolean visible;
+
+        TestGate(boolean visible) {
+            this.visible = visible;
+        }
+
+        @Override public boolean ensureWritableVisible() { return visible; }
+        @Override public ActionController controller() { return controller; }
+    }
+
+    private static KeiTool contextTool(String name, PermissionLevel permission, boolean confirm,
+                                       java.util.function.Function<ToolContext, ToolResult> fn) {
+        return new KeiTool() {
+            @Override public String name() { return name; }
+            @Override public String description() { return "desc " + name; }
+            @Override public JsonObject inputSchema() { return new JsonObject(); }
+            @Override public PermissionLevel permission() { return permission; }
+            @Override public boolean requiresConfirmation() { return confirm; }
+            @Override public ToolResult execute(JsonObject args) { return ToolResult.error("should use ctx"); }
+            @Override public ToolResult execute(JsonObject args, ToolContext ctx) { return fn.apply(ctx); }
+        };
+    }
+
+    @Test
+    void mutatingToolBlockedWhenVisibilityGateReturnsFalse(@TempDir Path dir) {
+        TestGate gate = new TestGate(false);
+        AtomicBoolean executed = new AtomicBoolean();
+        ToolRegistry registry = new ToolRegistry(dir,
+                (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE), 8000);
+        registry.setActionGate(gate);
+        registry.register(policyTool("play.tool", PermissionLevel.PLAY, true, false, null, args -> {
+            executed.set(true);
+            return ToolResult.ok(new JsonPrimitive("ok"));
+        }));
+        ToolResult result = registry.execute("play.tool", new JsonObject(), PermissionLevel.PLAY);
+        assertFalse(result.ok());
+        assertTrue(result.error().toLowerCase().contains("visible"));
+        assertFalse(executed.get());
+        assertFalse(gate.controller.isActive());
+    }
+
+    @Test
+    void mutatingToolRunsInsideActionAndUsesCombinedCancel(@TempDir Path dir) throws Exception {
+        TestGate gate = new TestGate(true);
+        ToolRegistry registry = new ToolRegistry(dir,
+                (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE), 8000);
+        registry.setActionGate(gate);
+        AtomicReference<ToolContext> captured = new AtomicReference<>();
+        registry.register(contextTool("play.tool", PermissionLevel.PLAY, true, ctx -> {
+            captured.set(ctx);
+            assertSame(gate.controller, ctx.actions());
+            assertFalse(ctx.cancelled());
+            return ToolResult.ok(new JsonPrimitive("ok"));
+        }));
+        ToolResult result = registry.execute("play.tool", new JsonObject(), PermissionLevel.PLAY);
+        assertTrue(result.ok());
+        assertNotNull(captured.get());
+        assertFalse(gate.controller.isActive());
+
+        registry.register(contextTool("slow.tool", PermissionLevel.PLAY, true, ctx -> {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (!ctx.cancelled() && System.nanoTime() < deadline) {
+                try {
+                    Thread.sleep(5);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            return ctx.cancelled() ? ToolResult.error("Cancelled") : ToolResult.ok(new JsonPrimitive("late"));
+        }));
+        ExecutorService exec = Executors.newSingleThreadExecutor();
+        try {
+            Future<ToolResult> future = exec.submit(() -> registry.execute("slow.tool", new JsonObject(), PermissionLevel.PLAY));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (!gate.controller.isActive() && System.nanoTime() < deadline) {
+                Thread.sleep(5);
+            }
+            assertTrue(gate.controller.isActive());
+            gate.controller.cancel();
+            ToolResult slowResult = future.get(2, TimeUnit.SECONDS);
+            assertFalse(slowResult.ok());
+            assertTrue(slowResult.error().toLowerCase().contains("cancel"));
+            assertFalse(gate.controller.isActive());
+        } finally {
+            exec.shutdownNow();
+        }
+    }
+
+    @Test
+    void legacyToolExecuteWithoutContextStillWorks(@TempDir Path dir) {
+        ToolRegistry registry = new ToolRegistry(dir,
+                (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE), 8000);
+        registry.register(policyTool("legacy.tool", PermissionLevel.OBSERVE, false, false, null,
+                args -> ToolResult.ok(new JsonPrimitive("legacy-ok"))));
+        ToolResult result = registry.execute("legacy.tool", new JsonObject(), PermissionLevel.OBSERVE);
+        assertTrue(result.ok());
+        assertEquals("legacy-ok", result.data().getAsString());
     }
 }

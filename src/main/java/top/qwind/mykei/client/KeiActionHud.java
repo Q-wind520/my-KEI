@@ -1,0 +1,40 @@
+package top.qwind.mykei.client;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.resources.language.I18n;
+import top.qwind.mykei.action.ActionController;
+
+public final class KeiActionHud {
+    private KeiActionHud() {
+    }
+
+    public static void render(GuiGraphics graphics, int width) {
+        ActionController controller = KeiService.actionController();
+        if (controller == null || !controller.isActive()) {
+            return;
+        }
+        ActionController.ActionToken active = controller.active();
+        if (active == null) {
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        Font font = minecraft.font;
+        String text = I18n.get("kei.action.hud", active.preview() == null ? "" : active.preview());
+        int maxWidth = Math.max(80, width - 24);
+        while (text.length() > 4 && KeiAppearance.textWidth(font, text) > maxWidth) {
+            text = text.substring(0, text.length() - 1);
+        }
+        if (text.length() < active.preview().length()) {
+            text = text + "...";
+        }
+        int textW = KeiAppearance.textWidth(font, text);
+        int x = Math.max(4, (width - textW) / 2 - 6);
+        int y = 8;
+        int h = Math.max(14, KeiAppearance.lineHeight() + 4);
+        graphics.fill(x, y, x + textW + 12, y + h, 0xC0100D12);
+        graphics.fill(x, y, x + textW + 12, y + 1, KeiAppearance.accent());
+        graphics.drawString(font, KeiAppearance.literal(text), x + 6, y + 3, 0xFFF8ECEE);
+    }
+}

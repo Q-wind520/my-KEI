@@ -28,5 +28,9 @@ public interface KeiTool {
         return text.length() > 300 ? text.substring(0, 300) + "..." : text;
     }
 
+    default ToolResult execute(JsonObject args, ToolContext ctx) throws Exception {
+        return execute(args);
+    }
+
     ToolResult execute(JsonObject args) throws Exception;
 }

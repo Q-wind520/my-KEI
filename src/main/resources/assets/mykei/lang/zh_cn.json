@@ -140,5 +140,8 @@
   "kei.settings.sponsor.title": "支持这个项目",
   "kei.settings.sponsor.text": "如果 my-KEI 对你有帮助，欢迎在 ko-fi.com/qwqwind520 支持开发，感谢！",
   "kei.settings.sponsor.kofi": "Ko-fi：ko-fi.com/qwqwind520",
-  "kei.settings.sponsor.github": "GitHub：Q-wind520/my-KEI"
+  "kei.settings.sponsor.github": "GitHub：Q-wind520/my-KEI",
+  "kei.action.hud": "KEI 正在执行：%s · 按 Esc / /kei stop 停止",
+  "kei.action.blocked": "写操作需要 KEI OS 可见",
+  "kei.action.cancelled": "操作已取消"
 }
