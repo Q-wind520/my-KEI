@@ -169,7 +169,7 @@ README 对「全能」的描述是“让 KEI 完成某件事，为了王女她�
 #### 5.4.2 已加载的 Forge ModConfig
 - `config.list`（OBSERVE）：通过 `ConfigTracker.INSTANCE.configSets()` / `fileMap()` 枚举已加载的 `ModConfig`：modId、type（CLIENT/COMMON/SERVER）、文件名/路径、键路径、当前值（敏感键脱敏）、是否可写。支持按 modId/type 过滤与分页/截断。
 - `config.write`（OPERATOR，mutating，每次确认）两种模式：
-  1. **Forge 配置值模式**：参数 `{mode:"forger", mod, type?, path, value}`。用 `ForgeConfigSpec` 的 `ConfigValue`（`spec.getValues()` / path 匹配）校验并 `.set(value)`，再 `ModConfig.save()` 触发模组重载事件；返回旧值→新值、生效说明（是否立即生效由模组决定，无法保证时标注可能需要重启/重进世界）。若模组使用的是自定义 `IConfigSpec` 而非 `ForgeConfigSpec`，返回错误并提示用 raw 模式或回退。
+  1. **Forge 配置值模式**：参数 `{mode:"forge", mod, type?, path, value}`。用 `ForgeConfigSpec` 的 `ConfigValue`（`spec.getValues()` / path 匹配）校验并 `.set(value)`，再 `ModConfig.save()` 触发模组重载事件；返回旧值→新值、生效说明（是否立即生效由模组决定，无法保证时标注可能需要重启/重进世界）。若模组使用的是自定义 `IConfigSpec` 而非 `ForgeConfigSpec`，返回错误并提示用 raw 模式或回退。
   2. **原始配置文件模式**：参数 `{mode:"raw", file, content}`。仅允许 `config/` 下普通文件（规范化路径防 `..`/符号链接越界），禁止 `mykei-client.toml`、`mykei/backups/` 和其它实例外路径；大小上限（如 128KB）。写入前扫描现有文件内容与拟写入内容：若任一方命中敏感模式（如 `apiKey`/`token`/`secret`/`password` 等键名或明显凭据值），**拒绝 raw 写入**并提示使用 Forge 值模式或手动编辑（v1 不支持 `***` 占位符合并，避免用脱敏后的内容覆盖真实密钥或把密钥带回模型上下文）。读取旧内容 → 备份 → 确认卡片展示有界 unified diff → 原子写入（临时文件 + 移动）→ 尽量做格式校验（`.json` 解析、`.toml` 解析；失败则不写入并报错）→ 返回 `restartHint=true`。提示：模组可能在退出时覆写该文件。
   - 敏感键/内容脱敏：键名或文本命中敏感模式（`apiKey`、`token`、`secret`、`password`、`key` 等，复用并扩展 `SecretRedactor`）时，`config.list`/`config.read`/确认预览/审计一律显示 `***`；Forge 值模式拒绝修改敏感键，raw 模式按上述规则整文件拒绝，防止密钥进入模型上下文或破坏原值。
   - 备份写入前先复制目标文件到 `mykei/backups/<id>/` 并在 `manifest.json` 记录 `{id, time, kind, file, key, oldValue, newValue, apply}`（敏感值不记明文，必要时记哈希/占位）。
