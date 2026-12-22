@@ -20,4 +20,11 @@ public interface GameQueries {
     JsonObject scanWorld(JsonObject args) throws Exception;
 
     ScreenshotResult screenshot() throws Exception;
+
+    default ScreenshotResult screenshot(boolean includeScreen) throws Exception {
+        if (includeScreen) {
+            throw new IllegalStateException("Screen screenshots are not supported");
+        }
+        return screenshot();
+    }
 }

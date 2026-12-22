@@ -3,6 +3,7 @@ package top.qwind.mykei.tool.game;
 import com.google.gson.JsonObject;
 import java.nio.file.Path;
 import java.util.List;
+import com.google.gson.JsonParseException;
 import top.qwind.mykei.tool.KeiTool;
 import top.qwind.mykei.tool.PermissionLevel;
 import top.qwind.mykei.tool.ToolResult;
@@ -22,12 +23,19 @@ public final class ScreenScreenshotTool implements KeiTool {
 
     @Override
     public String description() {
-        return "Capture what the player currently sees: takes a screenshot of the game view (world + HUD, excluding the KEI OS overlay) and attaches the image to the conversation so you can describe visible blocks, structures, biomes, mobs or UI state. Returns image metadata.";
+        return "Capture what the player currently sees and attach the image to the conversation. Default captures the game view (world + HUD, all screens excluded). With include_screen=true and a non-KEI screen open, captures that screen (slots/buttons) for GUI fallback; refuses to capture KEI OS itself. Returns image metadata.";
     }
 
     @Override
     public JsonObject inputSchema() {
-        return ToolSupport.objectSchema();
+        JsonObject schema = ToolSupport.objectSchema();
+        JsonObject properties = new JsonObject();
+        JsonObject include = new JsonObject();
+        include.addProperty("type", "boolean");
+        include.addProperty("description", "Capture the currently open non-KEI screen for GUI fallback (default false: world + HUD only)");
+        properties.add("include_screen", include);
+        schema.add("properties", properties);
+        return schema;
     }
 
     @Override
@@ -38,7 +46,8 @@ public final class ScreenScreenshotTool implements KeiTool {
     @Override
     public ToolResult execute(JsonObject args) {
         try {
-            GameQueries.ScreenshotResult result = queries.screenshot();
+            boolean includeScreen = ToolSupport.boolArg(args, "include_screen", false);
+            GameQueries.ScreenshotResult result = queries.screenshot(includeScreen);
             List<Path> images = result.imagePath() == null ? List.of() : List.of(result.imagePath());
             return ToolResult.ok(result.data(), images);
         } catch (Exception e) {

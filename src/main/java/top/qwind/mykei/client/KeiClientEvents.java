@@ -47,6 +47,7 @@ public final class KeiClientEvents {
 
     @SubscribeEvent
     public static void onScreenRenderPost(ScreenEvent.Render.Post event) {
+        ScreenCaptureService.onScreenRenderPost(event);
         KeiConfirmationOverlay.onScreenRenderPost(event);
     }
 

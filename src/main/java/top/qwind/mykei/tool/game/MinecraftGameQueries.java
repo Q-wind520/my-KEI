@@ -30,6 +30,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import top.qwind.mykei.client.KeiScreen;
+import top.qwind.mykei.client.KeiSettingsScreen;
 import top.qwind.mykei.client.ScreenCaptureService;
 import top.qwind.mykei.client.ScreenInspector;
 import top.qwind.mykei.knowledge.ClientTranslations;
@@ -361,6 +362,11 @@ public final class MinecraftGameQueries implements GameQueries {
 
     @Override
     public ScreenshotResult screenshot() throws Exception {
+        return screenshot(false);
+    }
+
+    @Override
+    public ScreenshotResult screenshot(boolean includeScreen) throws Exception {
         if (gameDir == null) {
             throw new IllegalStateException("Game directory is not available");
         }
@@ -371,7 +377,13 @@ public final class MinecraftGameQueries implements GameQueries {
             if (minecraft.level == null || minecraft.player == null) {
                 throw new IllegalStateException("Player is not in a world");
             }
-            ScreenCaptureService.request(screenshotDir, future);
+            if (includeScreen) {
+                Screen screen = minecraft.screen;
+                if (screen == null || screen instanceof KeiScreen || screen instanceof KeiSettingsScreen) {
+                    throw new IllegalStateException("include_screen requires an open non-KEI screen");
+                }
+            }
+            ScreenCaptureService.request(screenshotDir, future, includeScreen);
             return null;
         });
         try {
