@@ -20,7 +20,7 @@ public final class GuiScreenTool implements KeiTool {
 
     @Override
     public String description() {
-        return "Read the currently open game screen class/title. Returns readable=false, reason=own_ui when KEI OS itself is open.";
+        return "Read the currently open screen as structured slots (x/y, item, container flag) and widgets (type, bounds, label) for GUI fallback. Returns readable=false, reason=own_ui when KEI OS itself is open.";
     }
 
     @Override

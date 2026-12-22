@@ -31,6 +31,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import top.qwind.mykei.client.KeiScreen;
 import top.qwind.mykei.client.ScreenCaptureService;
+import top.qwind.mykei.client.ScreenInspector;
 import top.qwind.mykei.knowledge.ClientTranslations;
 import top.qwind.mykei.tool.settings.MinecraftOptionsAccess;
 import top.qwind.mykei.util.KeiThreads;
@@ -220,26 +221,7 @@ public final class MinecraftGameQueries implements GameQueries {
 
     @Override
     public JsonObject currentScreen() throws Exception {
-        return KeiThreads.callClient(() -> {
-            Minecraft minecraft = Minecraft.getInstance();
-            Screen screen = minecraft.screen;
-            JsonObject out = new JsonObject();
-            if (screen == null) {
-                out.addProperty("readable", true);
-                out.addProperty("screen", "none");
-                return out;
-            }
-            if (screen instanceof KeiScreen) {
-                out.addProperty("readable", false);
-                out.addProperty("reason", "own_ui");
-                out.addProperty("screen", "KEI OS");
-                return out;
-            }
-            out.addProperty("readable", true);
-            out.addProperty("screen", screen.getClass().getSimpleName());
-            out.addProperty("title", screen.getTitle().getString());
-            return out;
-        });
+        return KeiThreads.callClient(() -> ScreenInspector.inspect(Minecraft.getInstance().screen));
     }
 
     @Override
