@@ -24,15 +24,13 @@ public final class ServerEntityActions implements EntityActions {
             Vec3 hit = target.getBoundingBox().clip(eye, center).orElse(center);
             Vec3 localPos = hit.subtract(target.position());
             ActionEventGuard.clear("entity.interact", eventKey);
-            InteractionResult result = ForgeHooks.onInteractEntityAt(ctx.player(), target, localPos, effectiveHand);
-            if (ActionEventGuard.consumeDenied("entity.interact", eventKey)) {
+            InteractionResult specific = ForgeHooks.onInteractEntityAt(ctx.player(), target, localPos, effectiveHand);
+            if (ActionEventGuard.consumeDenied("entity.interact", eventKey) || specific != null) {
                 throw new IllegalStateException("Entity interaction was blocked");
             }
+            InteractionResult result = target.interactAt(ctx.player(), localPos, effectiveHand);
             if (result == null) {
-                result = target.interactAt(ctx.player(), localPos, effectiveHand);
-                if (result == null) {
-                    result = InteractionResult.PASS;
-                }
+                result = InteractionResult.PASS;
             }
             if (!result.consumesAction()) {
                 ActionEventGuard.clear("entity.interact", eventKey);

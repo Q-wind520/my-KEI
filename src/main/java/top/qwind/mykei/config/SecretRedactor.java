@@ -85,7 +85,7 @@ public final class SecretRedactor {
                 lower = true;
             }
         }
-        return digitOrSymbol || (upper && lower) || token.length() >= 24;
+        return digitOrSymbol || (upper && lower) || token.length() >= 16;
     }
 
     public static String redactSensitivePatterns(String text) {

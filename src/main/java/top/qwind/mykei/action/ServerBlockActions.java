@@ -22,7 +22,6 @@ import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
 
 public final class ServerBlockActions implements BlockActions {
     private static final long MINE_TIMEOUT_MS = 60_000L;
-    private static final long BLOCKED_WINDOW_NANOS = TimeUnit.SECONDS.toNanos(60);
 
     @Override
     public JsonObject use(BlockPos pos, Direction faceOrNull, InteractionHand hand) throws Exception {

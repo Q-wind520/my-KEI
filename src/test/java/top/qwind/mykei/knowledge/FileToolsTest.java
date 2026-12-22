@@ -94,6 +94,8 @@ class FileToolsTest {
         assertFalse(FileTools.containsSensitiveData("monkey = \"x\""));
         assertFalse(FileTools.containsSensitiveData("description = \"basic configuration\""));
         assertFalse(FileTools.containsSensitiveData("note = \"bearer settings\""));
+        assertTrue(FileTools.containsSensitiveData("Bearer deadbeefdeadbeef"));
+        assertTrue(FileTools.redactConfigText("Bearer deadbeefdeadbeef", "").contains("Bearer ***"));
         assertEquals("basic configuration", FileTools.redactConfigText("basic configuration", ""));
         assertFalse(FileTools.containsSensitiveData(null));
         assertFalse(FileTools.containsSensitiveData(""));
