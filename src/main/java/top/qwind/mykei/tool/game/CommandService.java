@@ -1,0 +1,78 @@
+package top.qwind.mykei.tool.game;
+
+import com.google.gson.JsonObject;
+import net.minecraft.commands.CommandSource;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import top.qwind.mykei.action.IntegratedServerBridge;
+
+public final class CommandService implements CommandExecutor {
+    private static final int MAX_OUTPUT = 4000;
+
+    @Override
+    public JsonObject run(String command) throws Exception {
+        return IntegratedServerBridge.callServer(server -> execute(server, command), 30);
+    }
+
+    private static JsonObject execute(MinecraftServer server, String command) {
+        ServerPlayer player = IntegratedServerBridge.requireLocalPlayer(server);
+        CollectorSource collector = new CollectorSource();
+        CommandSourceStack stack = player.createCommandSourceStack().withSource(collector).withPermission(4);
+        int result = server.getCommands().performPrefixedCommand(stack, command);
+        JsonObject out = new JsonObject();
+        out.addProperty("command", command);
+        out.addProperty("result", result);
+        out.addProperty("output", collector.output());
+        out.addProperty("truncated", collector.truncated());
+        out.addProperty("success", result > 0);
+        return out;
+    }
+
+    static final class CollectorSource implements CommandSource {
+        private final StringBuilder output = new StringBuilder();
+        private boolean truncated;
+
+        @Override
+        public void sendSystemMessage(Component component) {
+            if (component == null || truncated) {
+                return;
+            }
+            String text = component.getString();
+            if (output.length() > 0) {
+                output.append('\n');
+            }
+            int remaining = MAX_OUTPUT - output.length();
+            if (text.length() > remaining) {
+                output.append(text, 0, Math.max(0, remaining));
+                truncated = true;
+            } else {
+                output.append(text);
+            }
+        }
+
+        @Override
+        public boolean acceptsSuccess() {
+            return true;
+        }
+
+        @Override
+        public boolean acceptsFailure() {
+            return true;
+        }
+
+        @Override
+        public boolean shouldInformAdmins() {
+            return false;
+        }
+
+        String output() {
+            return output.toString();
+        }
+
+        boolean truncated() {
+            return truncated;
+        }
+    }
+}

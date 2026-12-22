@@ -14,6 +14,8 @@ import top.qwind.mykei.knowledge.MinecraftKnowledgeBase;
 import top.qwind.mykei.session.SessionStore;
 import top.qwind.mykei.tool.ConfirmationHandler;
 import top.qwind.mykei.tool.ToolRegistry;
+import top.qwind.mykei.tool.game.CommandRunTool;
+import top.qwind.mykei.tool.game.CommandService;
 import top.qwind.mykei.tool.game.GameQueries;
 import top.qwind.mykei.tool.game.GameStateTool;
 import top.qwind.mykei.tool.game.GuiScreenTool;
@@ -100,6 +102,7 @@ public final class KeiService {
         registry.register(new GuiScreenTool(queries));
         registry.register(new ScreenScreenshotTool(queries));
         registry.register(new WorldScanTool(queries));
+        registry.register(new CommandRunTool(new CommandService()));
 
         MinecraftKnowledgeBase knowledge = new MinecraftKnowledgeBase(gameDir);
         registry.register(new ItemsSearchTool(knowledge));
