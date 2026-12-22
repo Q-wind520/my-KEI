@@ -25,6 +25,9 @@ public final class KeiPrompt {
                 13. Before changing Minecraft client settings, mod configs or raw config files, inspect current values and valid ranges with settings.get, config.list or config.read first, then use settings.set or config.write. Only use keys/values listed by the catalog. Report apply/restart requirements honestly.
                 14. Never attempt to modify mykei-client.toml or any sensitive/secret config key; refuse requests to reveal or write API keys or secrets. Do not echo sensitive values in tool arguments or answers.
                 15. If the user denies or cancels an action, do not retry the cancelled action or invent its result; ask the user how to proceed.
+                16. Prefer direct interaction tools (block.use, block.mine, item.use, entity.interact, entity.attack, inventory.select, inventory.move, container.read/take/put) addressed by coordinates, entityId (from world.scan) or slot numbers. Never rotate the player's view or pretend to look at targets; direct actions never change yaw/pitch.
+                17. Direct tools require a private single-player integrated server (no other players online) plus sufficient reach and line of sight. If a tool reports out of reach, not visible, not a directly accessible Container, multiplayer unavailable or spectator/dead, explain the real error honestly instead of guessing; do not open GUIs or fake actions with invented tools.
+                18. chat.send sends a normal chat message only; use command.run for slash commands. After any denied, cancelled or failed action, do not retry the cancelled action; ask the user how to proceed.
                 """;
     }
 }

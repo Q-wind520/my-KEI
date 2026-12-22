@@ -211,7 +211,18 @@ side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> resul
 - 写操作门禁与取消：`ActionController`/`ActionGate`/`ToolContext` 贯穿 `ToolRegistry`；写工具执行前要求 KEI OS 可见（关闭时自动重开），HUD 顶部显示执行中动作与停止提示；`/kei stop` 客户端命令、UI Stop、Esc/关闭 KEI OS（动作进行中）与 KEI OS 外真实输入可取消动作；读请求仍可后台完成。
 - 命令：`command.run`（OPERATOR，逐次确认）仅在私人单人环境（integrated server 存在且在线玩家数 == 1、未暂停）执行；以玩家身份 `withPermission(4)` 调用 `Commands.performPrefixedCommand`，捕获输出与退出码；多人/LAN 有其他玩家时拒绝。
 - 设置与配置：`settings.get` 返回原版字段 + 完整 `options`/`catalog`（`MinecraftOptionsAccess` 覆盖主要 Options 与全部 keyMappings/音量/语言等，`options.txt` 备份与自动回滚）；`settings.set`、`settings.rollback`；`config.list`（已加载 Forge ModConfig 值，敏感键显示 `***`）、`config.write`（`mode=forge` 经 `ForgeConfigSpec.ConfigValue` + `ModConfig.save()`；`mode=raw` 仅 `config/` 下普通文件，拒绝 `mykei-client.toml`/`.tmp`/越界/符号链接/含敏感值/无效 JSON·TOML，备份 + diff + 原子写，重启提示）；备份位于 `mykei/backups/<id>/manifest.json`，保留最近 50 份；`mykei-client.toml` 不可由工具写入。
-- 尚未实现（Plan 2/3）：不转视角的直接方块/实体/容器/背包交互与键鼠/读屏回退层（见 `docs/superpowers/specs/2026-12-22-omnipotence-design.md` 与对应计划）。
+- 尚未实现（Plan 3）：非 KEI 界面确认覆盖层、结构化读屏、`include_screen` 截图与模拟键鼠回退层（见 `docs/superpowers/specs/2026-12-22-omnipotence-design.md` 与 Plan 3）。
+
+### 5.8.2 直接交互（Plan 2 已实现，2026-12-22）
+
+- 不转视角的直接动作（全部经私人单人门禁 + 服务端线程 + 触及/视线校验，PLAY 权限写工具逐次确认，MCP/UI 均不暴露 yaw/pitch 修改）：
+  - `block.use`（`ServerPlayerGameMode.useItemOn` + 自动/指定面 `BlockHitResult`）、`block.mine`（原版 `handleBlockBreakAction` + 每 tick `ServerActionScheduler` 等待破坏；取消/超时发送 ABORT；反射探测 `isDestroyingBlock` 以拒绝被保护事件拦截的破坏）、`item.use`（`useItem` + 可选 `holdTicks` 跨 tick 推进/清理）。
+  - `entity.interact` / `entity.attack`（`world.scan` 返回实体 `entityId`；实体触及/视线、攻击冷却、`interactOn`/`attack`+挥手+重置冷却）。
+  - `inventory.select`（客户端设置 + `ServerboundSetCarriedItemPacket`，单人/多人可用）、`inventory.move`（槽位 0–35 存储、36 头盔/37 胸甲/38 护腿/39 靴子/40 副手；合并/拆分/整组交换，先校验后写入并 `broadcastChanges`；`player.inventory` 物品含数字 `slot` 与 `region`）。
+  - `container.read/take/put`（仅 `Container` 方块实体：箱子/木桶/漏斗/熔炉等；触及+视线；`canTakeItem`/`canPlaceItem`、堆叠上限、先算后写、`setChanged`+`broadcastChanges`；不打开 GUI；非 Container 报错提示走回退 GUI）。
+  - `chat.send`（正常连接聊天，单人/多人可用，不用于命令）。
+- 取消：`/kei stop`、UI Stop、Esc/关闭 KEI OS（动作进行中）、KEI OS 外真实输入均会取消进行中的跨 tick 动作并清理。
+- 边界：无移动/转视角/寻路；合成台及模组自定义机器 GUI 需 Plan 3 回退；直接交互仅私人单人可用（LAN 有其他玩家/多人拒绝），`inventory.select`/`chat.send` 例外。
 
 ### 5.9 MCP-ready（后续阶段）
 
@@ -274,4 +285,5 @@ Java 包名已确认为 `top.qwind.mykei`。
 | 权限模型 | observe / play / operator + 确认 + 审计 + 回滚 |
 | 脚本 | Rhino 沙箱 JS，仅白名单工具 API |
 | 全能底座（Plan 1） | 已实现（2026-12-22）：权限设置页、operator 逐次确认、`/kei stop`、动作 HUD/取消、private singleplayer `command.run`（permission 4）、`settings.get/set/rollback`、`config.list/write`（Forge + raw 配置，备份/回滚/敏感保护）；147 单测 + my-KEI-Test 实机验证 |
-| 当前阶段 | M0–M2 已完成；全能底座 Plan 1 已完成；Plan 2（直接交互）与 Plan 3（回退键鼠/读屏）待实现 |
+| 直接交互（Plan 2） | 已实现（2026-12-22）：`block.use/mine`、`item.use`、`entity.interact/attack`、`inventory.select/move`、`container.read/take/put`、`chat.send` + `world.scan` entityId + 槽位统一；每 tick 调度/触及/视线/取消；167 单测 + my-KEI-Test 实机验证 block.mine/container/inventory/chat 与视角不变 |
+| 当前阶段 | M0–M2 已完成；全能底座 Plan 1 + 直接交互 Plan 2 已完成；Plan 3（回退键鼠/读屏）待实现 |
