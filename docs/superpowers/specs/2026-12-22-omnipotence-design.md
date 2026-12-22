@@ -93,16 +93,22 @@ README 对「全能」的描述是“让 KEI 完成某件事，为了王女她�
 
 #### ToolRegistry 策略
 - `KeiTool` 增加：
-  - `default boolean mutating()`：与 `requiresConfirmation()` 对齐（新增写工具声明 `mutating=true`、`requiresConfirmation=true`）。
+  - `default boolean mutating()`：写操作语义标记；新增写工具声明 `mutating=true`、`requiresConfirmation=true`。
+  - 独立的强制确认标记（等价于确认模式 NONE / MUTATING / ALWAYS，如 `alwaysConfirm()`）：现有 `web.search`（OBSERVE + `requiresConfirmation=true`）必须保留“每次/本次会话需用户显式允许”的既有产品规则，标记为 ALWAYS，不受 `confirmWrites=false` 或权限等级影响。
   - `default String preview(JsonObject args)`：给确认卡片与审计用的可读摘要（命令原文、设置 old → new、配置 diff 摘要、方块坐标/实体名等）；默认 `tool + args` 截断。调用前经 `SecretRedactor` 脱敏。
   - `default ToolResult execute(JsonObject args, ToolContext ctx)`，默认委托旧 `execute(args)`；`ToolContext` 提供取消检查（`BooleanSupplier cancelled`）和 `ActionController` 等，旧工具无需改动。
 - `ToolRegistry` 注入确认策略（`confirmWrites` 读取 + 权限判断）和 `SecretRedactor`：
-  - 是否需要确认：`tool.mutating()` 且（`permission == OPERATOR` 或 `confirmWrites` 为真），并排除 `sessionApproved`（仅非 operator 可用）。
-  - **operator 工具每次调用必须确认**；`ALLOW_SESSION` 对 operator 无效（确认卡片不显示“本次会话允许”按钮），且不受 `confirmWrites=false` 影响。
-  - play 级写工具：`confirmWrites=true` 每次确认，可“本次会话允许”；`confirmWrites=false` 时不确认直接执行（用户显式关闭）。
-  - observe 工具不需要确认。
+  - 判定顺序：
+    1. 强制确认 ALWAYS（如 `web.search`）→ 始终确认，**不**受 `confirmWrites=false` 影响；允许“本次会话允许”（保持既有 `web.search` 行为）。
+    2. MUTATING 且 `permission == OPERATOR` → 始终逐次确认，忽略 `confirmWrites=false` 与 `sessionApproved`；确认卡片不提供/不生效“本次会话允许”。
+    3. MUTATING 且 `permission < OPERATOR` → `confirmWrites=true` 时确认（`ALLOW_SESSION` 可按工具名放行本次会话）；`confirmWrites=false` 时跳过确认。
+    4. NONE（只读且无强制确认）→ 不确认。
   - 确认请求：摘要使用 `tool.preview(args)`（脱敏、截断）；传给 `ConfirmationHandler` 的 toolName/args 保留以兼容现有卡片；operator 工具带权限标记。确认超时/拒绝语义不变。
-  - 若确认时 KEI OS 未打开：在客户端线程自动重新打开 KEI OS（仅当有 pending 确认且游戏未暂停），让用户能看到卡片；拒绝或超时后不执行。
+- **确认覆盖层（Confirmation Overlay）**：把确认卡片从 `KeiScreen` 的专属绘制中抽成可在任意屏幕上显示的共享覆盖层（presenter/renderer + 输入拦截）。
+  - 当已有非 KEI Screen 打开（例如回退层正在操作箱子/合成台）而需要确认时，覆盖层绘制在当前 Screen 之上并拦截确认期间的鼠标/键盘输入（防止误点底层界面），**不替换、不关闭**目标 Screen；批准/拒绝后仍在同一目标 Screen 上继续。
+  - 当前没有 Screen 时，在客户端线程自动打开 KEI OS 显示确认卡片（游戏暂停时不弹，请求按超时/拒绝处理）。
+  - KEI OS 打开时复用同一确认逻辑（外观/按钮行为一致）；operator 不显示“本次会话允许”。
+- **写操作可见性前置条件**：任何 mutating 工具（或回退 `input.*`）执行前必须处于以下之一：KEI OS 已打开；确认覆盖层正在显示；当前处于 KEI 发起的回退界面会话（非 KEI Screen）。若只读回合在 KEI OS 关闭后继续运行、随后模型发起写工具（包括 `confirmWrites=false` 的 play 写操作），客户端线程先自动重新打开 KEI OS 再执行（让用户看到 HUD 并可停止）；若自动打开失败（游戏暂停等）或用户随即关闭/停止，则取消该写操作并停止当前回合。只读问答不受此限制，仍可在 KEI OS 关闭后后台完成。
 - 审计：`argKeys` 保留，同时增加 `preview`（脱敏摘要）与 `permission`/`confirmed`/`ok`/`error`/`durationMs`；可选 `argsSummary` 截断（如命令/设置新值/diff 头 500 字符），由 `AuditLogger` 统一 redact。禁止把原始配置全文或敏感键写入审计。
 
 #### 取消与中断
@@ -117,7 +123,7 @@ README 对「全能」的描述是“让 KEI 完成某件事，为了王女她�
 ### 5.2 单人与线程架构（新增 `top.qwind.mykei.action`）
 
 - `IntegratedServerBridge`（或合并进 `ActionService`）：
-  - 客户端线程取 `Minecraft.getInstance().getSingleplayerServer()`；为 `null`（多人/未进世界）时抛明确错误 `"Direct actions require a single-player integrated server"`。
+  - **私人单人环境判定**（`isPrivateSingleplayer`）：客户端线程取 `Minecraft.getInstance().getSingleplayerServer()` 非 `null`，且 integrated server 当前在线玩家数（`playerList.getPlayerCount()`）等于 1（仅本地主机玩家）。不满足时（多人服务器、未进世界、LAN 共享且已有其他玩家在线、或游戏暂停）返回明确错误 `"Direct actions require a private single-player integrated server"`。LAN 共享但无其他玩家在线仍按单人；若动作期间有玩家加入导致环境失效，后续调用拒绝并取消进行中的直连动作。`chat.send` 与 `inventory.select` 不走该环境门槛（见 §5.5）。
   - 提供 `callServer(Callable<T>, timeout)`：把任务投递到 `MinecraftServer` 线程（`server.execute` / 等价 API）并用 `CompletableFuture` 等待，异常原样带回；服务端已停止/超时给出明确错误。沿用 `KeiThreads.callClient` 模式，客户端/服务端任务不能互相阻塞等待（先回到调用线程再换线程，避免死锁）。
   - 前置校验：玩家与世界存在、玩家存活且非 spectator（取决于动作）、游戏未暂停（`Minecraft.isPaused()` 时跨 tick 动作无法推进，直接返回 `"Game is paused"`）。
   - 单人存档的“最高权限”只用于 `command.run` 的 `CommandSourceStack.withPermission(4)`；其余直接交互仍使用玩家真实 `ServerPlayer` 与游戏模式。
@@ -164,8 +170,8 @@ README 对「全能」的描述是“让 KEI 完成某件事，为了王女她�
 - `config.list`（OBSERVE）：通过 `ConfigTracker.INSTANCE.configSets()` / `fileMap()` 枚举已加载的 `ModConfig`：modId、type（CLIENT/COMMON/SERVER）、文件名/路径、键路径、当前值（敏感键脱敏）、是否可写。支持按 modId/type 过滤与分页/截断。
 - `config.write`（OPERATOR，mutating，每次确认）两种模式：
   1. **Forge 配置值模式**：参数 `{mode:"forger", mod, type?, path, value}`。用 `ForgeConfigSpec` 的 `ConfigValue`（`spec.getValues()` / path 匹配）校验并 `.set(value)`，再 `ModConfig.save()` 触发模组重载事件；返回旧值→新值、生效说明（是否立即生效由模组决定，无法保证时标注可能需要重启/重进世界）。若模组使用的是自定义 `IConfigSpec` 而非 `ForgeConfigSpec`，返回错误并提示用 raw 模式或回退。
-  2. **原始配置文件模式**：参数 `{mode:"raw", file, content}`。仅允许 `config/` 下普通文件（规范化路径防 `..`/符号链接越界），禁止 `mykei-client.toml`、`mykei/backups/` 和其它实例外路径；大小上限（如 128KB）。读取旧内容 → 备份 → 确认卡片展示有界 unified diff → 原子写入（临时文件 + 移动）→ 尽量做格式校验（`.json` 解析、`.toml` 解析；失败则不写入并报错）→ 返回 `restartHint=true`。提示：模组可能在退出时覆写该文件。
-  - 敏感键/内容脱敏：键名或文本命中敏感模式（`apiKey`、`token`、`secret`、`password`、`key` 等，复用并扩展 `SecretRedactor`）时，`config.list`/`config.read`/确认预览/审计一律显示 `***`；`config.write` 拒绝修改敏感键/在 diff 中只显示脱敏内容，防止密钥进入模型上下文。
+  2. **原始配置文件模式**：参数 `{mode:"raw", file, content}`。仅允许 `config/` 下普通文件（规范化路径防 `..`/符号链接越界），禁止 `mykei-client.toml`、`mykei/backups/` 和其它实例外路径；大小上限（如 128KB）。写入前扫描现有文件内容与拟写入内容：若任一方命中敏感模式（如 `apiKey`/`token`/`secret`/`password` 等键名或明显凭据值），**拒绝 raw 写入**并提示使用 Forge 值模式或手动编辑（v1 不支持 `***` 占位符合并，避免用脱敏后的内容覆盖真实密钥或把密钥带回模型上下文）。读取旧内容 → 备份 → 确认卡片展示有界 unified diff → 原子写入（临时文件 + 移动）→ 尽量做格式校验（`.json` 解析、`.toml` 解析；失败则不写入并报错）→ 返回 `restartHint=true`。提示：模组可能在退出时覆写该文件。
+  - 敏感键/内容脱敏：键名或文本命中敏感模式（`apiKey`、`token`、`secret`、`password`、`key` 等，复用并扩展 `SecretRedactor`）时，`config.list`/`config.read`/确认预览/审计一律显示 `***`；Forge 值模式拒绝修改敏感键，raw 模式按上述规则整文件拒绝，防止密钥进入模型上下文或破坏原值。
   - 备份写入前先复制目标文件到 `mykei/backups/<id>/` 并在 `manifest.json` 记录 `{id, time, kind, file, key, oldValue, newValue, apply}`（敏感值不记明文，必要时记哈希/占位）。
 - 已加载的 `mykei-client.toml` 不通过 `config.write` 修改（KEI OS 设置页负责）；`config.read` 仍可读且脱敏 API Key。
 
@@ -200,11 +206,11 @@ README 对「全能」的描述是“让 KEI 完成某件事，为了王女她�
 | `item.use` | PLAY | 使用当前（或指定手）物品：调用 `ServerPlayerGameMode.useItem`；对可蓄力/需持续使用的物品（食物、弓等）按参数或类型跨 tick 推进并在完成后调用释放/完成逻辑；取消则中止。 |
 | `entity.interact` | PLAY | 目标 `entityId`、可选手；触及 + 视线检查后调用 `player.interactOn(entity, hand)`（并处理原版交互后的挥手等），返回交互结果。 |
 | `entity.attack` | PLAY | 目标 `entityId`、可选手；触及 + 视线检查、攻击冷却检查（`getAttackStrengthScale` 达标）后调用 `player.attack(entity)` + `swing` + 重置攻击强度计时；尊重原版伤害/击退/事件。 |
-| `inventory.select` | PLAY | 切换快捷栏 0–8 槽位；客户端与服务端同步选中槽位，不改变物品与视角。 |
+| `inventory.select` | PLAY | 切换快捷栏 0–8 槽位；通过正常客户端选中 + 发包同步客户端与服务端，不改变物品与视角；单人/多人均可用。 |
 | `inventory.move` | PLAY | 在玩家背包槽位间移动/合并/拆分物品（参数：源槽、目标槽、数量/整组），遵循堆叠上限与原版槽位限制；供整理背包/准备物品。槽位编号与 `player.inventory` 展示统一（0–8 快捷栏、9–35 主背包、36–39 护甲、40 副手）。 |
 | `container.read` | OBSERVE | 目标方块 `pos`（需触及 + 视线？观察类可要求触及以避免隔墙透视；若不满足返回错误），若方块实体实现 `Container`（箱子、木桶、漏斗、熔炉等），返回槽位列表与物品；否则提示需打开界面走回退层。 |
 | `container.take` / `container.put` | PLAY | 目标 `pos`、容器槽位、玩家背包槽位/数量；直接通过服务端 `Container` API 移动物品（遵守 `canTakeItem`/`canPlaceItem`、堆叠上限、触及 + 视线、`setChanged`），不打开界面、不改变 KEI OS。仅支持 `Container` 方块实体；自定义机器/合成台走 `block.use` 打开界面 + 回退键鼠。 |
-| `chat.send` | PLAY | 以玩家身份发送一条普通聊天消息（不用于命令；命令走 `command.run`）。在单人/多人客户端通过服务端/连接正常发送。 |
+| `chat.send` | PLAY | 以玩家身份发送一条普通聊天消息（不用于命令；命令走 `command.run`）；单人/多人均可用，走正常连接发送。 |
 
 辅助调整：
 - `world.scan` 返回的实体增加 `entityId`（`entity.getId()`），让模型能寻址目标；方块结果可标注是否带 `Container` 方块实体（方便选择 `container.*`）。
@@ -241,7 +247,7 @@ README 对「全能」的描述是“让 KEI 完成某件事，为了王女她�
   - 在客户端线程调用 Screen 的输入处理；工具返回执行后的界面摘要（调用 `gui.screen` 同款读取）供模型确认结果。
   - 记录合成的按下状态，回合结束/取消/超时/异常时自动释放，避免按键卡住；触发取消条件同 §5.1（玩家在 KEI 界面外产生真实输入可中断）。
   - 每次操作给用户确认并展示界面名 + 坐标/按键/文本；play 级允许本次会话允许（按工具名）。
-  - KEI OS 处理：若回退动作需要打开游戏内界面（如用 `block.use` 打开箱子），打开的 Screen 会替换并关闭 KEI OS；动作/回合结束后若之前 KEI OS 处于打开状态且当前没有其它 Screen（或已由 `input.key ESC` 关闭），客户端自动重新打开 KEI OS 并保持同一控制器/会话状态；若用户中途手动切走/停止则不再强制打开。请求确认时同样自动打开 KEI OS（§5.1）。
+  - KEI OS 处理：若回退动作需要打开游戏内界面（如用 `block.use` 打开箱子），打开的 Screen 会替换并关闭 KEI OS；动作/回合结束后若之前 KEI OS 处于打开状态且当前没有其它 Screen（或已由 `input.key ESC` 关闭），客户端自动重新打开 KEI OS 并保持同一控制器/会话状态；若用户中途手动切走/停止则不再强制打开。回退期间请求确认时使用 §5.1 的确认覆盖层显示在目标 Screen 上方（不替换/不关闭目标界面）；只有当前没有 Screen 时才自动打开 KEI OS。
   - 回退只操作非 KEI Screen；回退登出/切换界面不得把 KEI OS 像素发给模型。
 
 #### 系统提示更新
@@ -258,7 +264,8 @@ README 对「全能」的描述是“让 KEI 完成某件事，为了王女她�
 - KEI OS 状态/侧栏显示：当前权限徽标（observe 绿/play 蓝/operator 橙红警示）、进行中动作摘要；确认卡片 operator 警示色与隐藏“本次会话允许”。
 
 ### 5.8 错误处理与边界
-- 无 integrated server（多人/未进世界）：`command.run` 与所有直接交互工具返回明确错误并说明仅支持单人；`settings.get/set`、`config.*`（本地客户端/文件）、`gui.screen`、`input.*`（本地界面）仍可用（`config.list` 仅显示本地已加载配置）。
+- 通用边界：`command.run`、`block.*`、`item.use`、`entity.*`、`container.*` 与 `world.scan` 的实体数据等直接服务端通道要求私人单人环境（§5.2）；不满足时返回明确错误。`settings.get/set`、`config.list/write/read`（本地客户端/文件）、`gui.screen`、`screen.screenshot`、`input.*` 属于本地客户端能力，不受单人门槛限制。`chat.send` 与 `inventory.select` 走普通客户端/连接路径，单人与多人均可用（多人时仍受服务器与确认约束）。
+- 无 integrated server 或 integrated server 上有其他玩家在线（含 LAN 共享）：会话仍可正常对话与使用本地工具；写操作可见性前置条件（§5.1）与确认策略不变。
 - 游戏暂停（Esc 菜单等）：跨 tick 动作/命令等待直接报 `"Game is paused"`，不阻塞。
 - 玩家死亡/旁观/切换维度/退出世界：动作前校验，执行中检测失效则取消失败；服务端停止时等待中的 future 以错误完成。
 - 线程超时：客户端/服务端调用默认 15s，工具级动作超时（如挖掘 60s、蓄力 30s、命令 30s）返回错误并清理；不要在客户端线程阻塞等服务端线程。
@@ -270,11 +277,12 @@ README 对「全能」的描述是“让 KEI 完成某件事，为了王女她�
 ### 5.9 测试与验收
 
 #### 单元测试（JUnit，纯逻辑优先，保持现有 92 个通过）
-- 权限：`KeiConfig` 权限解析/更新；`ToolRegistry` 确认策略（operator 永远确认、不可会话放行、忽略 confirmWrites=false；play 可会话放行；confirmWrites=false 跳过 play 写确认；observe 不确认）；确认预览与审计脱敏（含参数值摘要）。
+- 权限：`KeiConfig` 权限解析/更新；`ToolRegistry` 确认策略（operator 永远确认、不可会话放行、忽略 confirmWrites=false；play 可会话放行；confirmWrites=false 跳过 play 写确认；observe 不确认；`web.search` 等 ALWAYS 工具忽略 confirmWrites=false 且保留会话允许；写操作可见性前置条件判定）；确认预览与审计脱敏（含参数值摘要）。
 - 取消：`ToolContext` 取消令牌传入工具；等待中取消返回 `Cancelled`；旧工具默认实现兼容。
 - 命令参数校验/前导斜杠归一化；输出收集器/截断逻辑（如可脱离 MC 类测试）。
 - Options 目录校验：键存在、类型/范围/枚举校验、apply 模式标注（目录定义与校验与 MC 对象解耦的部分）。
-- 配置文件写入安全：路径越界/符号链接拒绝、`mykei-client.toml` 与备份目录拒绝、大小上限、敏感键检测、JSON/TOML 无效内容拒绝、diff 生成上限。
+- 配置文件写入安全：路径越界/符号链接拒绝、`mykei-client.toml` 与备份目录拒绝、大小上限、敏感键检测、含敏感值的 raw 文件整文件拒绝写入、JSON/TOML 无效内容拒绝、diff 生成上限。
+- 私人单人环境判定（无 integrated server / 在线玩家数 > 1 时拒绝直连工具，LAN 无其他玩家允许）与 `web.search` 确认回归测试。
 - 备份/回滚：临时目录中 raw 文件写→备份 manifest→回滚逐字节恢复；自动回滚失败路径；保留上限清理。
 - 屏幕/输入参数校验与拒绝操作 KEI Screen；回退键位状态跟踪与清理（纯逻辑）。
 - `LangFilesTest` 覆盖新 UI 文案；更新受 `KeiTool`/`ToolRegistry` 签名影响的旧测试。
@@ -283,17 +291,18 @@ README 对「全能」的描述是“让 KEI 完成某件事，为了王女她�
 1. **权限页**：切到 operator 保存立即生效（配置写入、无需重启）；确认卡片显示 operator 警告且无“本次会话允许”；切回 observe 后写工具被拒；`confirmWrites` 开关行为符合策略。
 2. **命令**：在未开作弊的单人存档（新世界或测试存档）用 operator + 确认执行 `/give @s minecraft:diamond 1`、`/setblock`、`/time set day`、`/tp` 等原版命令及一个模组命令（如测试实例装有 Create/Waystones 的命令），成功并返回输出；无效命令返回可读错误；确认拒绝/取消不执行；审计日志含脱敏命令摘要。
 3. **设置读写**：`settings.get` 列出完整目录；`settings.set` 改 renderDistance / FOV / 音量 / guiScale 等，验证游戏内生效 + `options.txt` 写入 + 备份存在；`settings.rollback` 恢复旧值；非法值拒绝；按键绑定修改并显示冲突。
-4. **Forge 配置与 raw 配置**：`config.list` 列出测试实例已加载配置（脱敏）；`config.write` 修改一个模组配置项并保存（如可即时生效的项），验证备份/回滚；raw 模式修改一个测试配置文件，验证 diff、无效 JSON/TOML 拒绝、回滚逐字节恢复；写 `mykei-client.toml` 被拒且读取仍脱敏。
+4. **Forge 配置与 raw 配置**：`config.list` 列出测试实例已加载配置（脱敏）；`config.write` 修改一个模组配置项并保存（如可即时生效的项），验证备份/回滚；raw 模式修改一个测试配置文件，验证 diff、无效 JSON/TOML 拒绝、回滚逐字节恢复；写 `mykei-client.toml` 被拒且读取仍脱敏；对含敏感键的测试配置文件 raw 写入被拒。
 5. **直接交互**：
    - 放置/使用/破坏：在触及范围内放置方块、按按钮/拉杆、用工具挖方块（有耐久消耗、耗时符合原版、取消时中止且不破坏）；触及外、隔墙/被遮挡目标被拒；spectator 被拒；模组保护事件可取消（如测试实例有保护机制则验证）。
    - 实体：`world.scan` 返回 entityId；`entity.interact` 与 `entity.attack` 对测试实体生效，冷却/触及受限。
    - 容器/背包：`container.read/take/put` 对箱子（及熔炉/漏斗之一）工作且不打开界面；`inventory.select/move` 同步正确。
    - **视角不变**：每次直接交互前后记录 yaw/pitch/位置完全一致（player.state/日志证据）。
    - 停止/中断：UI Stop、`/kei stop`（KEI OS 关闭时从聊天执行）、Esc 关闭 KEI OS、KEI OS 关闭时按真实移动/攻击键均中断进行中的挖掘/动作并清理 HUD；无残留状态。
-6. **回退层**：直接 `block.use` 打开合成台/箱子界面，`gui.screen` 返回槽位/控件；`screen.screenshot(include_screen=true)` 捕获该界面（非 KEI OS）；`input.click`/`input.key` 完成一次合成台/容器操作并把物品放回背包；KEI OS 自动恢复；回退工具在 KEI OS 打开时被拒；取消时合成按键释放；确认卡片显示界面与操作。
-7. **多人边界**：在多人或 `getSingleplayerServer()==null` 环境验证 `command.run` 与直接交互返回明确错误（可用测试或代码路径验证）。
-8. **兼容性冒烟**：更新 `docs/DESIGN.md`、`docs/ROADMAP.md`、`docs/HANDOFF.md` 记录实现与验证证据；在 Monifactory 独立副本（不修改原实例）冒烟启动与一次命令/配置/交互验证（如时间允许），确认不影响 220+ 模组加载。
-9. 全部单测通过并按现有发布流程提交、打 tag、发布新版本（含更新说明）。
+6. **回退层**：直接 `block.use` 打开合成台/箱子界面，`gui.screen` 返回槽位/控件；`screen.screenshot(include_screen=true)` 捕获该界面（非 KEI OS）；`input.click`/`input.key` 完成一次合成台/容器操作并把物品放回背包；在目标界面打开期间触发确认时，确认覆盖层显示在界面之上、批准/拒绝后原界面与其中物品保持不变（不被 KEI OS 替换关闭）；KEI OS 自动恢复；回退工具在 KEI OS 打开时被拒；取消时合成按键释放；确认卡片显示界面与操作。
+7. **写操作可见性与中断**：只读回合期间关闭 KEI OS，随后模型发起写工具（play 关闭确认 / operator 等）时 KEI OS 自动重新打开并显示 HUD；若随即被玩家关闭/停止则不执行。玩家真实游戏输入在 KEI OS 外取消动作并停止回合。
+8. **多人/LAN 边界**：在多人或 integrated server 有其他玩家在线时验证 `command.run` 与直接交互返回明确错误，`chat.send`/`inventory.select` 仍可用（单元/代码路径验证，必要时 LAN 实测）；游戏暂停时返回明确错误。
+9. **兼容性冒烟**：更新 `docs/DESIGN.md`、`docs/ROADMAP.md`、`docs/HANDOFF.md` 记录实现与验证证据；在 Monifactory 独立副本（不修改原实例）冒烟启动与一次命令/配置/交互验证（如时间允许），确认不影响 220+ 模组加载。
+10. 全部单测通过并按现有发布流程提交、打 tag、发布新版本（含更新说明）。
 
 ## 6. 实施切分建议（供计划阶段细化）
 
@@ -315,6 +324,8 @@ README 对「全能」的描述是“让 KEI 完成某件事，为了王女她�
 - 命令 `withPermission(4)` 会绕过存档作弊设置（用户明确决定）：误操作可能造成不可逆世界变化（如 `/kill`、`/fill`、`/stop`）；缓解只有确认卡片原始命令展示、operator 逐次确认、审计和玩家停止能力，没有世界回滚，需在 UI 与提示词中明确。
 - 线程死锁/超时：客户端线程与服务端线程互相等待的风险需通过严格单跳调用和实机取消压力测试排除；服务端暂停/退出时 future 需正确完成。
 - 回退输入属于高风险能力：必须拒绝操作 KEI OS、保存并释放所有合成输入、用户可随时中断；若实机验证发现模组界面兼容性问题，应优先回退为“不可用并提示用户手动操作”，不强行点击。
+- 确认覆盖层需要在不替换目标 Screen 的前提下绘制并拦截输入（Forge `ScreenEvent` 渲染/输入事件），要防止底层界面收到点击、覆盖层与 KEI OS 自己的确认卡片行为一致，并在窗口大小变化/界面切换/取消时正确清理；如果覆盖层在原版/模组 Screen 上不稳定，退路是在进入回退界面前先完成确认（或暂停并提示用户手动批准），不替换目标界面。
+- 写操作可见性/自动重开 KEI OS 的时序（关闭只读回合屏幕后很快出现写工具）要避免抢屏或抢占玩家手动打开的界面；以代码路径和实机时序验证为准。
 
 ## 8. 决策记录
 
@@ -325,7 +336,11 @@ README 对「全能」的描述是“让 KEI 完成某件事，为了王女她�
 | 视角 | 永不修改玩家 yaw/pitch/位置；不自动转视角；交互按目标坐标/实体寻址 |
 | 回退定位 | 模拟键鼠 + 结构化读屏 + 可选界面截图，仅用于直接通道不支持的 GUI，绝不操作 KEI OS |
 | 设置范围 | Minecraft Options（目录化、实时/重载/重启标注）+ 已加载 Forge ModConfig + `config/` 下 raw 配置文件（备份/diff/回滚） |
-| 写确认策略 | 默认逐次确认；play 可本次会话允许；operator 永不自动放行（忽略 confirmWrites=false 与会话允许）；`mykei-client.toml` 不可由工具写入 |
+| 写确认策略 | 默认逐次确认；play 可本次会话允许；operator 永不自动放行（忽略 confirmWrites=false 与会话允许）；`web.search` 等 ALWAYS 工具保留强制确认且不受 confirmWrites=false 影响；`mykei-client.toml` 不可由工具写入 |
+| 确认覆盖层 | 非 KEI 界面打开时确认卡片作为覆盖层显示在其上并拦截输入，不替换/不关闭目标 Screen；无 Screen 时才自动打开 KEI OS |
+| 写操作可见性 | 写工具执行前必须 KEI OS 可见 / 确认覆盖层显示 / 处于回退界面会话；只读回合在 KEI OS 关闭后仍可后台继续，遇到写工具先自动重开 KEI OS |
+| 单人环境边界 | 仅当 integrated server 存在且在线玩家数 == 1 时开放命令与直接服务端交互；LAN 有其他玩家按多人处理；`chat.send` 与 `inventory.select` 例外，单人/多人可用 |
+| 敏感 raw 配置 | 现有文件或新内容含敏感键/凭据时拒绝 raw 写入（不做占位符合并），提示手动编辑或用 Forge 值模式 |
 | 审计 | 记录脱敏后的实际参数摘要/preview，而不仅是 argKeys |
 | 取消 | UI 停止、`/kei stop`、Esc/关闭 KEI OS（有写动作时）、KEI OS 外真实游戏输入均中断动作并清理 |
 | 实施顺序 | 底座门禁 → 命令/设置 → 直接交互 → 回退层 → 提示词/实机验证 |
