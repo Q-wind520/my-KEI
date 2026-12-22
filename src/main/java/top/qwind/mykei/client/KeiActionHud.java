@@ -11,6 +11,10 @@ public final class KeiActionHud {
     }
 
     public static void render(GuiGraphics graphics, int width) {
+        render(graphics, width, 8);
+    }
+
+    public static void render(GuiGraphics graphics, int width, int top) {
         ActionController controller = KeiService.actionController();
         if (controller == null || !controller.isActive()) {
             return;
@@ -31,7 +35,7 @@ public final class KeiActionHud {
         }
         int textW = KeiAppearance.textWidth(font, text);
         int x = Math.max(4, (width - textW) / 2 - 6);
-        int y = 8;
+        int y = Math.max(4, top);
         int h = Math.max(14, KeiAppearance.lineHeight() + 4);
         graphics.fill(x, y, x + textW + 12, y + h, 0xC0100D12);
         graphics.fill(x, y, x + textW + 12, y + 1, KeiAppearance.accent());

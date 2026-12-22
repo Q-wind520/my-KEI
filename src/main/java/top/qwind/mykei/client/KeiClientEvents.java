@@ -63,7 +63,7 @@ public final class KeiClientEvents {
     public static void onScreenRenderPost(ScreenEvent.Render.Post event) {
         ScreenCaptureService.onScreenRenderPost(event);
         KeiConfirmationOverlay.onScreenRenderPost(event);
-        KeiActionHud.render(event.getGuiGraphics(), Minecraft.getInstance().getWindow().getGuiScaledWidth());
+        KeiActionHud.render(event.getGuiGraphics(), Minecraft.getInstance().getWindow().getGuiScaledWidth(), 34);
     }
 
     @SubscribeEvent

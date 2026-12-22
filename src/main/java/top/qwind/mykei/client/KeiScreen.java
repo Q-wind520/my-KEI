@@ -744,7 +744,8 @@ public final class KeiScreen extends Screen {
             lines.set(shown - 1, last + "...");
         }
         int extra = Math.max(0, (lines.size() - 1) * lh);
-        int cardY = bottom - cardH - extra;
+        cardH += extra;
+        int cardY = bottom - cardH;
         graphics.flush();
         graphics.fill(chatX, cardY, chatX + chatW, cardY + cardH, COLOR_CARD);
         graphics.fill(chatX, cardY, chatX + chatW, cardY + 1, operatorAction ? 0xFFFF8C8C : accent());
