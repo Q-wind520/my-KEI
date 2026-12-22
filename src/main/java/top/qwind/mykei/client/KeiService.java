@@ -80,6 +80,7 @@ public final class KeiService {
     private static KeiChatController controller;
     private static ClientActionGate actionGate;
     private static InputSimulator inputSimulator;
+    private static FallbackSession fallbackSession;
 
     private KeiService() {
     }
@@ -95,10 +96,15 @@ public final class KeiService {
         controller = null;
         actionGate = null;
         inputSimulator = null;
+        fallbackSession = null;
     }
 
     public static synchronized KeiChatController controllerIfCreated() {
         return controller;
+    }
+
+    public static synchronized FallbackSession fallbackSession() {
+        return fallbackSession;
     }
 
     public static synchronized ActionController actionController() {
@@ -126,6 +132,9 @@ public final class KeiService {
         }
         if (inputSimulator != null) {
             inputSimulator.releaseAll();
+        }
+        if (fallbackSession != null) {
+            fallbackSession.reset();
         }
         return true;
     }
@@ -171,6 +180,7 @@ public final class KeiService {
         registry.register(new ContainerPutTool(containerActions));
         ChatActions chatActions = new ClientChatActions();
         registry.register(new ChatSendTool(chatActions));
+        fallbackSession = new FallbackSession();
         InputSimulator simulator = new InputSimulator();
         inputSimulator = simulator;
         registry.register(new InputMouseMoveTool(simulator));

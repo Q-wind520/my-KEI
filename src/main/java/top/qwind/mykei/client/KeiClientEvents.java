@@ -1,6 +1,7 @@
 package top.qwind.mykei.client;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.commands.Commands;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.InputEvent;
@@ -17,6 +18,7 @@ import top.qwind.mykei.action.ActionController;
 @Mod.EventBusSubscriber(modid = MyKeiMod.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class KeiClientEvents {
     private static boolean openRequested;
+    private static Screen lastScreen;
 
     private KeiClientEvents() {
     }
@@ -129,11 +131,37 @@ public final class KeiClientEvents {
             Minecraft.getInstance().setScreen(new KeiScreen());
         }
         KeiService.releaseInputIfIdle();
+        Minecraft minecraft = Minecraft.getInstance();
+        Screen current = minecraft.screen;
+        Screen previous = lastScreen;
+        lastScreen = current;
         KeiChatController controller = KeiService.controllerIfCreated();
+        FallbackSession fallback = KeiService.fallbackSession();
+        if (fallback != null) {
+            boolean previousKei = previous instanceof KeiScreen || previous instanceof KeiSettingsScreen;
+            boolean currentKei = current instanceof KeiScreen || current instanceof KeiSettingsScreen;
+            if (!fallback.isActive() && previousKei && current != null && !currentKei
+                    && controller != null && (controller.isRunning() || controller.pendingConfirmation() != null)) {
+                fallback.begin(true);
+            }
+            if (fallback.isActive()) {
+                if (currentKei) {
+                    fallback.close();
+                } else if (current == null && (controller == null || !controller.isRunning())) {
+                    if (fallback.canReopenKei()) {
+                        minecraft.setScreen(new KeiScreen());
+                        lastScreen = minecraft.screen;
+                    }
+                    fallback.close();
+                } else if (current == null && controller != null && controller.isRunning()) {
+                    fallback.requestReopen();
+                }
+            }
+        }
         if (controller != null && controller.pendingConfirmation() != null) {
-            Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.screen == null && !minecraft.isPaused()) {
                 minecraft.setScreen(new KeiScreen());
+                lastScreen = minecraft.screen;
             }
         }
     }

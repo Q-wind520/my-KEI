@@ -18,11 +18,21 @@ public final class ClientActionGate implements ActionGate {
                     return false;
                 }
                 Screen screen = minecraft.screen;
+                if (KeiConfirmationOverlay.isShowingOverlay()) {
+                    return true;
+                }
                 if (screen instanceof KeiScreen || screen instanceof KeiSettingsScreen) {
                     return true;
                 }
-                minecraft.setScreen(new KeiScreen());
-                return true;
+                FallbackSession fallback = KeiService.fallbackSession();
+                if (fallback != null && fallback.isActive() && screen != null) {
+                    return true;
+                }
+                if (screen == null) {
+                    minecraft.setScreen(new KeiScreen());
+                    return true;
+                }
+                return false;
             });
         } catch (Exception e) {
             return false;
