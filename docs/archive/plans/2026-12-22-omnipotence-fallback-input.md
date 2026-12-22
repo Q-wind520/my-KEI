@@ -1,5 +1,8 @@
 # 全能回退层：确认覆盖层 / 读屏 / 模拟键鼠 Implementation Plan（Plan 3/3）
 
+> **归档文档（2026-12-23）**：本文是已完成的历史实施计划/设计，不再维护，复选框等执行痕迹未回填；实际完成状态以 [ROADMAP](../../ROADMAP.md) 与 [HANDOFF](../../HANDOFF.md) 为准，当前架构见 [DESIGN](../../DESIGN.md)。
+
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 为直接通道覆盖不了的非 KEI 界面提供可选回退：在目标界面之上显示确认覆盖层而不替换界面；结构化读取界面槽位/控件；`screen.screenshot(include_screen=true)` 捕获界面画面；`input.mouse_move/click/key/scroll/text` 模拟键鼠操作；回合/界面关闭后自动恢复 KEI OS。
@@ -8,7 +11,7 @@
 
 **Tech Stack:** Minecraft 1.20.1、Forge 47.4.28、Java 17、Gson、LWJGL GLFW、JUnit Jupiter 5.10.2。
 
-**Spec:** `docs/superpowers/specs/2026-12-22-omnipotence-design.md`（依赖 Plan 1 的确认/取消/ActionGate/ToolContext 与 Plan 2 的直接交互/界面打开流程）。
+**Spec:** `docs/archive/specs/2026-12-22-omnipotence-design.md`（依赖 Plan 1 的确认/取消/ActionGate/ToolContext 与 Plan 2 的直接交互/界面打开流程）。
 
 ## Global Constraints
 
@@ -219,4 +222,4 @@
 ## 完成后
 
 - 运行全部单测与 `./gradlew --no-daemon build`，按既有发布流程由用户决定提交/打 tag/release（tag 格式 `v<major>.<minor>.<build-fingerprint>`）。
-- 若任一阶段的实机验证发现设计假设不成立（例如原版服务端直接调用 `useItemOn`/`handleBlockBreakAction` 行为异常、Options 反射失败、Screen 合成输入对槽位无效），先回到 `docs/superpowers/specs/2026-12-22-omnipotence-design.md` 更新设计与记录，再调整实现。
+- 若任一阶段的实机验证发现设计假设不成立（例如原版服务端直接调用 `useItemOn`/`handleBlockBreakAction` 行为异常、Options 反射失败、Screen 合成输入对槽位无效），先回到 `docs/archive/specs/2026-12-22-omnipotence-design.md` 更新设计与记录，再调整实现。

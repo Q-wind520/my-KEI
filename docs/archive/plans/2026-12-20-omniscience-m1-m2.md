@@ -1,5 +1,8 @@
 # KEI OS 全知（M1 + M2）Implementation Plan
 
+> **归档文档（2026-12-23）**：本文是已完成的历史实施计划/设计，不再维护，复选框等执行痕迹未回填；实际完成状态以 [ROADMAP](../../ROADMAP.md) 与 [HANDOFF](../../HANDOFF.md) 为准，当前架构见 [DESIGN](../../DESIGN.md)。
+
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 让 `KEI OS` 在纯净 Forge 1.20.1 测试实例里可以真实对话，并通过工具按需读取玩家/世界/背包/设置/物品/配方/模组/任务/日志/配置/网络搜索，实现 README 的【全知】。

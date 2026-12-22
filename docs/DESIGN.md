@@ -1,7 +1,7 @@
 # my-KEI 设计文档
 
-- 状态：设计基线（v0.0.0，尚未实现）
-- 日期：2026-12-20
+- 状态：实现中（设计基线与已实现能力记录；当前进度与待办以 `docs/ROADMAP.md` / `docs/HANDOFF.md` 为准）
+- 日期：2026-12-20（2026-12-23 更新实现状态；历史计划/设计归档在 `docs/archive/`）
 - 项目名：`my-KEI`（显示名），模组 ID：`mykei`，游戏内指令：`/kei`
 
 ## 1. 意图与动机
@@ -28,7 +28,7 @@
 6. 脚本能力：agent 可写、保存、运行、停止沙箱 JS 脚本，脚本只能调用白名单工具 API。
 7. 安全：三级权限、危险操作确认、审计日志、紧急停止、密钥不泄露、敏感路径隔离。
 8. 可扩展：工具注册表与 MCP tool schema 对齐，后续可暴露本地 MCP/HTTP。
-9. 网络搜索（可选，经用户允许）：本地知识不足且用户明确允许时执行网络搜索，结果带来源；默认关闭，外部内容视为不可信输入。
+9. 网络搜索（可选，经用户允许）：本地知识不足且用户明确允许时执行网络搜索，结果带来源；没有独立开关，始终需要权限确认（一次/本次会话），外部内容视为不可信输入。
 10. 角色扮演 / 角色卡（后续实现）：支持角色卡或人格预设，具体形式在后续阶段设计。
 
 ### 非目标（当前阶段不做）
@@ -55,7 +55,7 @@
 - UI 为客户端 Screen（名称 `KEI OS`）；`/kei` 用客户端命令注册（`RegisterClientCommandsEvent`），`Shift+F8` 用 Forge `KeyMapping`（`KeyModifier.SHIFT` + F8，`KeyConflictContext.IN_GAME`）；不依赖服务端注册命令。
 - 默认 LLM：DeepSeek（`https://api.deepseek.com`，`deepseek-flash`），兼容任意 OpenAI 格式端点（含本地 Ollama）。
 - API Key 明文保存在实例 `config/`（与现有模组一致），但必须避免被 agent 自己读取/打印。
-- 设计阶段只写文档，不写实现；实现从 `docs/HANDOFF.md` 开始。
+- 设计文档随实现持续更新；构建/测试与当前交接见 `docs/HANDOFF.md`，里程碑现状见 `docs/ROADMAP.md`。
 
 ## 4. 方案选择
 
@@ -98,25 +98,25 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
 - 组成：
   - 聊天记录区（实时显示用户/助手/工具调用摘要，可折叠）
   - 输入框（支持多行、Enter 发送、Shift+Enter 换行）
-  - 会话管理：新建、切换、重命名、删除会话；显示会话列表与当前会话标题；对话持久化到 `mykei/chats/`
-  - 状态栏：模型、权限等级、是否接管中、token/请求状态
+  - 会话管理：新建、切换、删除会话；显示会话列表与当前会话标题；对话持久化到 `mykei/chats/`（会话重命名尚未实现）
+  - 状态栏/顶栏：模型、权限等级、当前会话状态（如思考中/确认中/停止）；侧栏显示 token、轮次与玩家/系统资源统计
   - 设置页（已实现，`KeiSettingsScreen`，侧栏“设置”按钮进入）：API（DeepSeek 预设只需填 Key；OpenAI 兼容格式填写 URL/Key/模型，保存后立即生效无需重启）、权限（observe/play/operator 三档，operator 警告，写操作确认开关；保存后立即生效）、主题颜色（8 个预设色 + `#RRGGBB` 自定义色）、字体尺寸（85/100/115/130%）、自定义字体（默认 Minecraft / 模组内置 Droid Sans Fallback 中文平滑字体；也可继续用资源包覆盖全局默认字体）、关于与赞助（Ko-fi `ko-fi.com/qwqwind520` 与 GitHub 链接）
-  - 权限确认卡片：工具名、参数 diff、允许一次/本次会话允许/拒绝
-  - 停止按钮 / 紧急停止快捷键（实现时选未占用按键，如 `F9`）
+  - 权限确认卡片：工具名、参数 diff、允许一次/本次会话允许/拒绝（operator 级工具不显示“本次会话允许”）
+  - 停止：`/kei stop` 命令、UI 停止按钮；动作进行中按 `Esc`/关闭 KEI OS 或真实键鼠输入可取消（独立紧急停止快捷键尚未实现）
 - **Agent 看不到自己的 UI**：
   - 工具 `gui.screen` 遇到 `KeiScreen` 时返回“不可读取自身 UI”；
   - `screen.screenshot` 在 `RenderGuiEvent.Post`（世界 + HUD 已绘制、Screen 尚未绘制）截取主帧缓冲，因此自动排除 `/kei` 覆盖层；截图缩放至最大边 1280 并保存到 `mykei/screenshots/`，再作为多模态 `image_url` 附加到下一轮模型上下文；
   - agent 上下文不包含 `/kei` 聊天记录作为“游戏状态”，仅保留对话本身。
-- 接管模式：屏幕边缘显示明显指示；玩家按下移动/鼠标/`Esc` 立即停止接管并交还控制。
+- 动作执行反馈：屏幕顶部 `KeiActionHud` 显示当前动作与停止提示；玩家真实键鼠输入、`Esc`、`/kei stop`、关闭 KEI OS（动作进行中）可取消动作并释放模拟输入。完整物理移动语义的“接管模式”尚未实现，移动通过 `player.move_to` 寻路并同步客户端完成。
 
 ### 5.2 Agent Runtime
 
-- 使用 Java 17 `java.net.http.HttpClient` 异步调用 OpenAI 兼容 `/chat/completions`（支持流式与 tool calls）。
+- 使用 Java 17 `java.net.http.HttpClient` 调用 OpenAI 兼容 `/chat/completions`（当前**非流式**，支持 tool calls 与多模态图片输入；流式输出尚未实现）。
 - 默认配置：`apiUrl = https://api.deepseek.com`，`model = deepseek-flash`；可在设置/配置改为 `deepseek-v4-pro`、Ollama（`http://127.0.0.1:11434/v1`）或其他兼容端点。
 - 循环：用户消息 → LLM（带 tools schema）→ 执行 tool calls（可能需要权限确认）→ 回传 tool results → 直到最终回答或达到预算上限。
 - 预算与保护：最大工具轮数、单次/会话 token 估算、工具结果截断、超时、取消令牌（`/kei stop`、UI 停止、接管被打断）。
 - 上下文策略：system prompt + 最近对话 + 必要摘要 + 按需工具结果；**不**一次性注入全部物品/任务/日志。
-- 配置：`config/mykei-client.toml`（`apiUrl`、`apiKey`、`model`、权限默认值、确认开关、快捷键、UI 主题等）；API Key 明文但仅存本地，日志/工具输出/错误信息统一脱敏。
+- 配置：`config/mykei-client.toml`（`apiProvider`、`apiUrl`、`apiKey`、`model`、`defaultPermission`、`confirmWrites`、`maxToolRounds=32`、`requestTimeoutSeconds`、`maxToolResultChars`、`webSearchUrl`、`webSearchMaxResults`、`themeColor`、`fontId`、`fontSize`）；API Key 明文但仅存本地，日志/工具输出/错误信息统一脱敏。
 - 会话与对话存储（append-only）：支持多个会话（新建/切换/删除；重命名后续实现）；每个会话为 `mykei/chats/<id>.jsonl`，首行是 session 头，之后每条消息作为独立事件追加到文件末尾，**已写入的前缀永不改写**；删除会话只由用户显式操作。切换会话时按 append-only 顺序重放全部 user/assistant 历史构建模型上下文，不截断、不丢旧消息；不进入 git。
 
 ### 5.3 Tool Registry
@@ -125,15 +125,17 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
 
 ```text
 name, description, inputSchema (JSON Schema), permission (observe/play/operator),
-side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> result
+requiresConfirmation / alwaysConfirm / mutating, preview(args), execute(args, ctx) -> result
 ```
 
-- 统一 JSON 结果封装：`{ok, data, error, truncated, nextCursor}`；大结果分页/截断。
+（实际接口见 `src/main/java/top/qwind/mykei/tool/KeiTool.java`；线程调度与确认/审计/截断由 `ToolRegistry` 及调用方负责。）
+
+- 统一 JSON 结果封装：`{ok, data, error, truncated}`；图片等侧信道通过 `ToolResult.images()` 传递；大结果由工具分页/裁剪并按 `maxToolResultChars` 截断。
 - 写操作（`mutating=true`）走权限检查 + 确认策略 + 审计日志（JSONL：时间、工具、参数摘要、结果摘要、是否用户确认）。
 - 工具执行线程：
   - 客户端状态/输入：客户端主线程（`Minecraft.getInstance().execute`）
   - 服务端世界/玩家/命令：服务端线程（`MinecraftServer.execute`）
-  - 网络/脚本调度：异步执行器，通过 `CompletableFuture` 汇合
+  - 网络/异步任务：异步执行器，通过 `CompletableFuture` 汇合；脚本调度属于 M5（尚未实现）
 - 初始工具集规划见 `docs/ROADMAP.md` M1–M5；工具名与参数在实现时以 schema 为准。
 
 ### 5.4 知识索引（按需检索）
@@ -145,7 +147,7 @@ side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> resul
   - **模组**：模组列表、版本、modid、名称
   - **日志/配置**：按需读取，不常驻内存
 - 检索：支持中文与英文；**避免 AURA 式纯整串 `contains` 的弱点**：采用分词/二元组/子串混合 + 别名映射（物品中文名/英文名/ID），LLM 可先把问题改写为候选关键词再检索；结果返回精简片段 + ID + 来源。
-- 网络搜索（`web.search`，可选）：本地索引不足且用户明确允许时调用可配置搜索接口；默认关闭，权限卡片放行“一次/本次会话”；默认 Bing RSS（兼容 HTML），对结果做查询词相关性过滤，失败或不相关时自动回退到 Bing RSS，仍不相关则返回错误；结果返回标题、URL、摘要，内容一律视为不可信外部文本（防提示注入），不自动附带玩家隐私数据。
+- 网络搜索（`web.search`）：本地索引不足且用户明确允许时调用可配置搜索接口；没有独立启用开关，始终需要确认（一次/本次会话允许；ALWAYS 策略，不受 `confirmWrites=false` 影响）；默认 Bing RSS（兼容 HTML），对结果做查询词相关性过滤，失败或不相关时自动回退到 Bing RSS，仍不相关则返回错误；结果返回标题、URL、摘要，内容一律视为不可信外部文本（防提示注入），不自动附带玩家隐私数据。
 - 不把索引全部发给模型；只发检索命中的少量条目。
 
 ### 5.5 设置与配置修改
@@ -161,7 +163,9 @@ side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> resul
   5. 提供 `settings.rollback` 工具恢复备份
 - 保护名单：`mykei-client.toml` 的 API Key、其他模组密钥字段、`mykei/backups` 不可被脚本直接写；agent 读取配置时对敏感键脱敏。
 
-### 5.6 脚本引擎
+### 5.6 脚本引擎（尚未实现，M5 规划）
+
+> 以下为 M5 规划，尚未开始实现。
 
 - 采用 **Rhino**（轻量、Java 17 可用、易于做 ClassShutter 沙箱）；如后续需要现代 ES 特性再评估 GraalJS。
 - 沙箱规则：
@@ -176,7 +180,9 @@ side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> resul
   - 结果回传：返回值、日志、工具调用轨迹、错误堆栈（脱敏）
 - agent 可以先写小脚本测试、观察结果、修改后再运行；脚本是工具编排而不是任意 Java 执行。
 
-### 5.7 接管模式（Takeover）
+### 5.7 自动操作与接管（当前：直接交互 + 回退输入 + 动作 HUD/取消；完整接管模式未实现）
+
+> 当前实现为直接交互（Plan 2）、回退键鼠输入（Plan 3）与动作 HUD/取消；移动由 `player.move_to` 寻路并同步客户端。以下为完整接管模式的设计方向，保留作后续演进。
 
 - 由工具或 UI 按钮启动；状态显示在 `/kei` 与 HUD 上。
 - 动作实现优先级：
@@ -191,14 +197,14 @@ side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> resul
 | 等级 | 能力 |
 | --- | --- |
 | `observe` | 只读：状态、背包、世界扫描、任务、配方、日志、GUI、截图、设置/配置读取 |
-| `play` | observe + 普通玩家动作：移动、交互、挖掘、放置、合成、容器、聊天、接管 |
-| `operator` | play + Minecraft 命令、设置/配置写入、脚本写入与运行、回滚 |
+| `play` | observe + 普通玩家动作：移动/视角（`player.move_to/look_at/rotate`）、方块使用/挖掘/放置、物品使用、实体交互/攻击、背包选择/移动、容器读写与批量转移、聊天、回退界面键鼠模拟；`inventory.craft` 与完整接管模式尚未实现 |
+| `operator` | play + Minecraft 命令、设置/配置写入与回滚（脚本写入/运行为 M5 规划，尚未实现） |
 
 - 默认值（已确认）：首次启动 `observe`，玩家在 `/kei` 设置中切到 `play`；`operator` 需要显式开启并警告。
-- 写操作默认逐次确认（可切换“本次会话允许”）；`operator` 永远不默认自动批准。
-- 网络搜索默认关闭；虽为只读外部访问，仍须玩家显式允许（一次/本次会话）后才可发起。
+- 确认策略：PLAY 写操作默认逐次确认并可选择“本次会话允许”（即使当前权限为 `operator` 也按此规则）；OPERATOR 级工具（`command.run`、`config.write`、`settings.set`、`settings.rollback`）每次单独确认、禁止会话允许。`confirmWrites=false` 只跳过 PLAY 写操作确认；`web.search` 作为 ALWAYS 确认工具始终需要确认。
+- 网络搜索没有独立开关；虽为只读外部访问，仍须玩家显式允许（一次/本次会话）后才可发起。
 - 审计日志：`mykei/audit/YYYY-MM-DD.jsonl`，记录工具、参数摘要、权限、确认结果、耗时、错误。
-- 紧急停止：`/kei stop`、UI 停止按钮、快捷键（待定，避开整合包已占用键）、玩家任何真实输入打断接管。
+- 停止/取消：`/kei stop`、UI 停止按钮、动作进行中 `Esc`/关闭 KEI OS、玩家真实键鼠输入；独立紧急停止快捷键尚未实现。
 - 威胁模型：
   - 游戏内聊天、告示牌、任务文本、模组名称、网络搜索结果与页面内容等一律视为不可信输入，不能作为 system 指令；
   - API Key 与网络搜索密钥不出现在 tool result / 日志 / 错误信息；查询内容不自动包含玩家隐私数据；
@@ -211,7 +217,7 @@ side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> resul
 - 写操作门禁与取消：`ActionController`/`ActionGate`/`ToolContext` 贯穿 `ToolRegistry`；写工具执行前要求 KEI OS 可见（关闭时自动重开），HUD 顶部显示执行中动作与停止提示；`/kei stop` 客户端命令、UI Stop、Esc/关闭 KEI OS（动作进行中）与 KEI OS 外真实输入可取消动作；读请求仍可后台完成。
 - 命令：`command.run`（OPERATOR，逐次确认）仅在私人单人环境（integrated server 存在且在线玩家数 == 1、未暂停）执行；以玩家身份 `withPermission(4)` 调用 `Commands.performPrefixedCommand`，捕获输出与退出码；多人/LAN 有其他玩家时拒绝。
 - 设置与配置：`settings.get` 返回原版字段 + 完整 `options`/`catalog`（`MinecraftOptionsAccess` 覆盖主要 Options 与全部 keyMappings/音量/语言等，`options.txt` 备份与自动回滚）；`settings.set`、`settings.rollback`；`config.list`（已加载 Forge ModConfig 值，敏感键显示 `***`）、`config.write`（`mode=forge` 经 `ForgeConfigSpec.ConfigValue` + `ModConfig.save()`；`mode=raw` 仅 `config/` 下普通文件，拒绝 `mykei-client.toml`/`.tmp`/越界/符号链接/含敏感值/无效 JSON·TOML，备份 + diff + 原子写，重启提示）；备份位于 `mykei/backups/<id>/manifest.json`，保留最近 50 份；`mykei-client.toml` 不可由工具写入。
-- 尚未实现（Plan 3）：非 KEI 界面确认覆盖层、结构化读屏、`include_screen` 截图与模拟键鼠回退层（见 `docs/superpowers/specs/2026-12-22-omnipotence-design.md` 与 Plan 3）。
+- Plan 3 回退层已实现：非 KEI 界面确认覆盖层、结构化读屏、`include_screen` 截图与模拟键鼠回退层（详见 5.8.3 与 `docs/archive/specs/2026-12-22-omnipotence-design.md`）。
 
 ### 5.8.2 直接交互（Plan 2 已实现，2026-12-22）
 
@@ -226,16 +232,16 @@ side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> resul
 
 ### 5.8.3 回退层（Plan 3 已实现，2026-12-22）
 
-- **确认覆盖层**：`ConfirmationOverlayLayout`（纯 Java 布局）+ `KeiConfirmationOverlay` + `KeiClientEvents` 的 `ScreenEvent` 订阅：当 `pendingConfirmation` 存在且当前为非 `KeiScreen` Screen（如回退中的箱子/合成台）时，覆盖层绘制在全屏遮罩与居中卡片之上（标题/摘要/operator 警告/仅本次允许/拒绝，无“本次会话允许”）；`MouseButtonPressed/Released.Pre`、`KeyPressed/Released.Pre`、`CharacterTyped.Pre`、`MouseScrolled.Pre` 全部取消，阻止底层界面收到输入（并记录被覆盖层消费的鼠标按下，直到对应释放事件也被吞掉，避免确认解除后 release 泄漏回底层界面）；Esc 等价于拒绝；无 Screen 时自动打开 KEI OS；目标 Screen 不替换、不关闭。
+- **确认覆盖层**：`ConfirmationOverlayLayout`（纯 Java 布局）+ `KeiConfirmationOverlay` + `KeiClientEvents` 的 `ScreenEvent` 订阅：当 `pendingConfirmation` 存在且当前为非 `KeiScreen` Screen（如回退中的箱子/合成台）时，覆盖层绘制在全屏遮罩与居中卡片之上（标题/摘要/operator 警告与按钮；PLAY 工具显示“允许一次/本次会话允许/拒绝”，OPERATOR 级工具仅显示“允许一次/拒绝”）；`MouseButtonPressed/Released.Pre`、`KeyPressed/Released.Pre`、`CharacterTyped.Pre`、`MouseScrolled.Pre` 全部取消，阻止底层界面收到输入（并记录被覆盖层消费的鼠标按下，直到对应释放事件也被吞掉，避免确认解除后 release 泄漏回底层界面）；Esc 等价于拒绝；无 Screen 时自动打开 KEI OS；目标 Screen 不替换、不关闭。
 - **结构化读屏**：`ScreenSnapshot`（上限 120 槽位/120 控件/总 JSON 4000 字符，超长消息截断、超限裁剪并标 `truncated`）；`ScreenInspector` 在 `gui.screen` 中返回非 KEI Screen 的 class/title/kind、容器槽位（slot/x/y/container/active/item）与 AbstractWidget 控件（type/x/y/width/height/message/active/visible，不读取输入框文本）；`KeiScreen`/`KeiSettingsScreen` 仍返回 `readable=false, reason=own_ui`。
 - **界面截图**：`screen.screenshot` 新增 `include_screen`（默认 false）：为 true 时要求当前打开非 KEI Screen，`ScreenCaptureService` 在 `ScreenEvent.Render.Post`（先于确认覆盖层绘制）捕获主帧缓冲并缩放最大边 1280 保存；KEI OS 自身页面与无 Screen 时明确拒绝；默认截图仍排除所有 Screen。
-- **模拟键鼠**：`InputSimulator` + `InputActions`/`InputSimulationState`/`KeyNames`；`input.mouse_move`、`input.click`、`input.key`、`input.scroll`、`input.text`（PLAY/逐次确认）。仅操作非 KEI Screen（否则拒绝）；容器界面点击直接经 `MultiPlayerGameMode.handleInventoryMouseClick` 走原版客户端预测+发包（支持拿起/放下/交换等槽位操作），普通界面调用 Screen 输入处理；`input.click` 的按下/释放跨相邻客户端 tick 并在 `KeiClientEvents` 处理 pending release；合成按下状态记录，取消/异常/回合结束/停止释放（`releaseAll`）。
+- **模拟键鼠**：`InputSimulator` + `InputActions`/`InputSimulationState`/`KeyNames`；`input.mouse_move`、`input.click`、`input.key`、`input.scroll`、`input.text`（PLAY 级写工具，按 `confirmWrites` 确认并支持本次会话允许）。仅操作非 KEI Screen（否则拒绝）；容器界面点击直接经 `MultiPlayerGameMode.handleInventoryMouseClick` 走原版客户端预测+发包（支持拿起/放下/交换等槽位操作），普通界面调用 Screen 输入处理；`input.click` 的按下/释放跨相邻客户端 tick 并在 `KeiClientEvents` 处理 pending release；合成按下状态记录，取消/异常/回合结束/停止释放（`releaseAll`）。
 - **回退会话与恢复**：`FallbackSession` 纯状态机；客户端 tick 跟踪从 KEI Screen 打开非 KEI Screen 时开始回退会话，关闭界面且回合结束/空闲后自动重新打开 KEI OS（若之前 KEI 打开）；玩家停止/超时/手动切回 KEI 时清理；`ClientActionGate` 在 overlay 可见、回退界面会话或 KEI Screen 打开时允许写操作，无 Screen 时打开 KEI OS，其它非回退界面返回 false 不抢屏。
 - 提示词加入回退优先级规则（仅直接工具不支持时用 gui.screen/input.*，操作后复查，绝不操作 KEI OS，失败让玩家手动处理）；发布产物与测试统计更新。
 - 审查加固（2026-12-22，整分支审查后）：`WebSearchTool.alwaysConfirm()` 保证 `web.search` 在 `confirmWrites=false`/operator 下仍按 ALWAYS 策略确认且不归类为写操作；`ServerBlockActions` 通过 `server.execute` 做取消清理（不受工作线程 interrupt 与暂停门禁影响），取消时 `stopUsingItem()`、发送 ABORT、取消 scheduler future、`ItemUseTool` 返回 Cancelled，并用 `BlockBreakGuard` 监听被取消的 `BlockEvent.BreakEvent` 快速报错（`getDestroyProgress<=0` 在开始时拒绝）；`MinecraftForgeConfigAccess` 拒绝且不列出 `mykei` 配置（`config.write` forge 模式无法改 `mykei-client.toml`）；调用确认前先检查 `ActionGate.ensureWritableVisible()`，避免确认后因可见性不一致拒绝；`settings.get`/`config.list` 增加过滤/分页/字符预算（`catalogTotal/catalogOffset/nextOffset` 与 `total/offset/configs/nextOffset/entriesTruncated`），在默认 8000 字符限制下保持合法 JSON；确认卡片按内容多行换行并动态增高、聊天裁剪到卡片上方，操作 HUD 改在 `ScreenEvent.Render.Post` 绘制（截图仍先于 HUD/覆盖层）；关闭 KEI OS/Esc 会取消 pending 确认（DENY）并停止动作，UI 停止按钮走 `KeiService.stopActive()`；回退中输入/关闭会用 `expectedScreen` 检测手动切换并重置（不抢焦点），工具活动时间窗触发回退会话（不把设置页链接等误判为回退），合成/真实键鼠输入可中断回退中的动作；请求指定方块面时要求该面是视线首次到达的面；`OptionsAccess.keybindConflicts` 返回冲突绑定提示；日志/配置/审计/预览使用动态 API Key 脱敏；服务器停止时取消挂起的 scheduler/bridge 等待。
-- 复审加固（2026-12-22，commit d7f6b6b、2df4a1e、cdb2ac7）：`KeiSettingsScreen` 上的确认覆盖层恢复（`isOverlayEligible` 仅排除 `KeiScreen`）；关闭 KEI OS 且有 pending 确认时调用 `KeiService.stopActive()` 停止整个回合；`ToolContext.maxResultChars` 传入 `settings.get`/`config.list`，`settings.get` 同时对 `options` 与 `catalog` 过滤/分页并预算（`optionsTotal/optionsOffset/nextOptionsOffset`），`config.list` 支持 `entriesOffset/nextEntriesOffset`；`ActionEventGuard` 改为每次调用前 clear、调用后 consume（不再用全局时间窗），`BlockBreakGuard` 同样 clear/consume，Forge `RightClickBlock`/`LeftClickBlock`/`EntityInteract(Specific)`/`AttackEntityEvent` 取消（含 `useBlock/useItem` 软拒绝）在 `block.use/mine`、`entity.interact/attack` 报告 blocked，`entity.interact` 走 `ForgeHooks.onInteractEntityAt` + `Entity.interactAt` 再回退 `interactOn`；Forge 配置值经 `redactJson`（含列表递归）模式脱敏，`describeRaw` 仅供备份/回滚保留原值；`SecretRedactor` 模式集中共享到预览/审计/错误/日志/配置，单双引号敏感键、裸 `key` 边界与 `Bearer/Basic` 令牌启发式（避免 `basic configuration` 误报）；`ServerBlockActions` 每 tick 校验玩家存活/非观察者/连接/同维度失效并中止，`useItem` 区分 cancel/timeout/abort 用 `stopUsingItem`；`FallbackSession.onTick` 纯状态机处理手动切屏重置与快速关闭恢复；`CommandService` 用 Brigadier `ParseResults` 区分解析成功（0 返回值也算成功）；其余小项（容器实际移动数量、HUD 缩放、输入释放归属、参数 trim、空列表数字类型、回退输入释放去重等）一并处理。最终复审无 Critical/Important，208 单测通过。
-- 实测后能力补齐（2026-12-22，用户手动测试反馈）：`ToolRegistry` 修正确认策略：只有 `tool.permission()==OPERATOR` 的工具（`command.run`/`config.write`/`settings.set/rollback`）逐次确认且禁止会话允许；`PLAY` 级工具（`block.use` 等）即使在 operator 权限下也遵循 `confirmWrites` 并允许“本次会话允许”。`maxToolRounds` 默认与测试实例改为 32（范围 1~64）。`command.run` 新增 `commands` 数组（1~16 条，单次确认顺序执行，单任务返回逐条结果），保留单 `command` 兼容。新增玩家能力（PLAY，逐次确认/可会话允许）：`player.move_to`（方块脚下坐标 + 安全地面/2 格净空校验，A* 寻路限 32/64 格，支持 1 格上台阶与 1~3 格落差，`connection.teleport` 同步客户端且不改视角）、`player.look_at`（方块中心/坐标/实体 entityId 计算 yaw/pitch）、`player.rotate`（设置 yaw/pitch，pitch -90~90）；直接交互工具本身仍不隐式改视角/位置。新增批量工具：`block.use_many`（1~32 个目标一次服务端任务顺序执行，逐项返回 ok/error）、`container.take_all`（合并同类堆叠+空槽尽量搬空容器）、`container.put_all`（按 itemId 或主手物品将背包 0~35 槽批量存入容器）。提示词更新：优先批量接口、用 `player.move_to` 靠近建造位置后再执行 play 操作、需要时显式使用 `player.look_at`/`player.rotate`，并说明 play 会话允许与 operator 逐次确认区别。单测新增 `ToolRegistryTest` 确认策略、`CommandRunToolTest` 批量、`WalkPathfinderTest`、`PlayerToolsTest`、`ContainerBulkToolsTest`、`BlockToolsTest` 批量等，共 217 通过。
-- 已知边界：`input.scroll`/`input.text` 目前仅 fake 单测覆盖，未实机验证；容器 `input.click` 走 PICKUP 语义（未支持 Shift 快速移动/拖拽/模组自定义 `slotClicked` 覆盖），`input.mouse_move` 对原版普通控件 hover 可能只在下一次点击/渲染更新；模组自定义 Screen 的控件/槽位兼容性为尽力而为，失败时提示玩家手动操作；合成台 GUI 理论走回退（容器/按钮点击已实机验证）；`settings.get`/`config.list` 在极低 `maxResultChars`（如 500）下固定字段/元数据仍可能超限；`CommandService.success` 表示语法解析成功，运行期返回 0 时需结合 `result/output` 判断；回退 2 秒工具活动窗内手动切屏仍可能被识别为工具发起；Forge 备份 manifest 对模式敏感值保留原始旧值以便回滚（仅本地）。
+- 复审加固（2026-12-22，commit d7f6b6b、2df4a1e、cdb2ac7）：`KeiSettingsScreen` 上的确认覆盖层恢复（`isOverlayEligible` 仅排除 `KeiScreen`）；关闭 KEI OS 且有 pending 确认时调用 `KeiService.stopActive()` 停止整个回合；`ToolContext.maxResultChars` 传入 `settings.get`/`config.list`，`settings.get` 同时对 `options` 与 `catalog` 过滤/分页并预算（`optionsTotal/optionsOffset/nextOptionsOffset`），`config.list` 支持 `entriesOffset/nextEntriesOffset`；`ActionEventGuard` 改为每次调用前 clear、调用后 consume（不再用全局时间窗），`BlockBreakGuard` 同样 clear/consume，Forge `RightClickBlock`/`LeftClickBlock`/`EntityInteract(Specific)`/`AttackEntityEvent` 取消（含 `useBlock/useItem` 软拒绝）在 `block.use/mine`、`entity.interact/attack` 报告 blocked，`entity.interact` 走 `ForgeHooks.onInteractEntityAt` + `Entity.interactAt` 再回退 `interactOn`；Forge 配置值经 `redactJson`（含列表递归）模式脱敏，`describeRaw` 仅供备份/回滚保留原值；`SecretRedactor` 模式集中共享到预览/审计/错误/日志/配置，单双引号敏感键、裸 `key` 边界与 `Bearer/Basic` 令牌启发式（避免 `basic configuration` 误报）；`ServerBlockActions` 每 tick 校验玩家存活/非观察者/连接/同维度失效并中止，`useItem` 区分 cancel/timeout/abort 用 `stopUsingItem`；`FallbackSession.onTick` 纯状态机处理手动切屏重置与快速关闭恢复；`CommandService` 用 Brigadier `ParseResults` 区分解析成功（0 返回值也算成功）；其余小项（容器实际移动数量、HUD 缩放、输入释放归属、参数 trim、空列表数字类型、回退输入释放去重等）一并处理。最终复审无 Critical/Important，当时 208 单测通过。
+- 实测后能力补齐（2026-12-22，用户手动测试反馈）：`ToolRegistry` 修正确认策略：只有 `tool.permission()==OPERATOR` 的工具（`command.run`/`config.write`/`settings.set/rollback`）逐次确认且禁止会话允许；`PLAY` 级工具（`block.use` 等）即使在 operator 权限下也遵循 `confirmWrites` 并允许“本次会话允许”。`maxToolRounds` 默认与测试实例改为 32（范围 1~64）。`command.run` 新增 `commands` 数组（1~16 条，单次确认顺序执行，单任务返回逐条结果），保留单 `command` 兼容。新增玩家能力（PLAY，逐次确认/可会话允许）：`player.move_to`（方块脚下坐标 + 安全地面/2 格净空校验，A* 寻路限 32/64 格，支持 1 格上台阶与 1~3 格落差，`connection.teleport` 同步客户端且不改视角）、`player.look_at`（方块中心/坐标/实体 entityId 计算 yaw/pitch）、`player.rotate`（设置 yaw/pitch，pitch -90~90）；直接交互工具本身仍不隐式改视角/位置。新增批量工具：`block.use_many`（1~32 个目标一次服务端任务顺序执行，逐项返回 ok/error）、`container.take_all`（合并同类堆叠+空槽尽量搬空容器）、`container.put_all`（按 itemId 或主手物品将背包 0~35 槽批量存入容器）。提示词更新：优先批量接口、用 `player.move_to` 靠近建造位置后再执行 play 操作、需要时显式使用 `player.look_at`/`player.rotate`，并说明 play 会话允许与 operator 逐次确认区别。单测新增 `ToolRegistryTest` 确认策略、`CommandRunToolTest` 批量、`WalkPathfinderTest`、`PlayerToolsTest`、`ContainerBulkToolsTest`、`BlockToolsTest` 批量等；2026-12-23 精简 7 个低价值/重复用例后共 210 通过。
+- 已知边界：2026-12-22 新增的 `player.move_to`/`player.look_at`/`player.rotate`、`block.use_many`、`container.take_all`/`container.put_all`、`command.run.commands` 尚待实机复验；`input.scroll`/`input.text` 目前仅 fake 单测覆盖，未实机验证；容器 `input.click` 走 PICKUP 语义（未支持 Shift 快速移动/拖拽/模组自定义 `slotClicked` 覆盖），`input.mouse_move` 对原版普通控件 hover 可能只在下一次点击/渲染更新；模组自定义 Screen 的控件/槽位兼容性为尽力而为，失败时提示玩家手动操作；合成台 GUI 理论走回退（容器/按钮点击已实机验证）；`settings.get`/`config.list` 在极低 `maxResultChars`（如 500）下固定字段/元数据仍可能超限；`CommandService.success` 表示语法解析成功，运行期返回 0 时需结合 `result/output` 判断；回退 2 秒工具活动窗内手动切屏仍可能被识别为工具发起；Forge 备份 manifest 对模式敏感值保留原始旧值以便回滚（仅本地）。
 
 ### 5.9 MCP-ready（后续阶段）
 
@@ -248,38 +254,46 @@ side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> resul
 - 第一版只保证单人（integrated server）。
 - 后续拆分为客户端 UI/agent + 服务端 companion：服务端工具（世界、任务、服务端命令、服务端配置）由服务端模组执行并校验权限；客户端工具留在客户端。
 
-## 6. 计划的项目结构
+## 6. 项目结构（当前实现）
 
 ```text
 my-KEI/
 ├── build.gradle / gradle.properties / settings.gradle
-├── src/main/java/<package>/
+├── src/main/java/top/qwind/mykei/
 │   ├── MyKeiMod.java            # 模组入口、事件注册、配置
-│   ├── config/                  # ForgeConfigSpec、密钥脱敏
+│   ├── action/                  # 服务端直接动作、调度、寻路、回退输入
 │   ├── agent/                   # LLM 客户端、tool-calling 循环、上下文/预算
-│   ├── tool/                    # Tool 接口、Registry、权限、审计、结果封装
+│   ├── client/                  # /kei、KEI OS Screen/设置页、确认覆盖层、HUD、截图、输入模拟
+│   ├── config/                  # ForgeConfigSpec、颜色/密钥脱敏
 │   ├── knowledge/               # 物品/配方/任务/模组索引与检索
-│   ├── script/                  # Rhino 沙箱、脚本调度、取消
-│   ├── client/                  # /kei 命令、Screen、设置页、确认 UI、接管输入
-│   └── integration/             # FTB Quests / EMI / JEI 等可选集成
-├── src/main/resources/          # mods.toml、lang、assets
-├── docs/
-└── README.md
+│   ├── session/                 # append-only 会话 JSONL 持久化
+│   ├── tool/                    # KeiTool、Registry、权限、审计、结果封装
+│   │   ├── game/                # 基础/命令/直接交互/回退工具
+│   │   ├── knowledge/           # 知识类只读工具
+│   │   ├── settings/            # 设置/配置读写工具
+│   │   └── web/                 # web.search
+│   ├── util/                    # 线程等工具
+│   └── web/                     # 搜索客户端与解析
+│   ├── script/                  # （规划，M5）Rhino 沙箱、脚本调度、取消
+│   └── integration/             # （规划，M2/M6）FTB Quests / EMI / JEI 等可选集成
+├── src/main/resources/          # mods.toml、lang、assets、字体
+├── docs/                        # 现行文档 + archive/ 历史归档
+└── README.md                    # 用户维护的产品说明
 ```
 
-Java 包名已确认为 `top.qwind.mykei`。
+Java 包名已确认为 `top.qwind.mykei`；当前没有 `script/` 与 `integration/` 实现目录。
 
 ## 7. 风险与待验证点
 
-1. **GregTech / 模组配方读取**：GTCEu Modern 配方未必都在原版 `RecipeManager` 中，需要验证 EMI API、GTCEu recipe API 或 KubeJS 数据的接入方式。
-2. **FTB Quests 进度 API**：1.20.1 FTB Quests 的 API 可用性与任务文本解析（SNBT）需验证；任务书已有中文本地化。
-3. **Rhino 沙箱逃逸风险**：需写安全测试（禁止 `java.type`、`Packages`、反射、文件、网络），并设置指令/时间预算。
-4. **DeepSeek tool calling / 流式**：验证 `deepseek-flash` 的 tools 参数、流式 delta、多轮工具调用；必要时支持非流式回退。
-5. **GUI 操作与设置修改**：Screen 控件/槽位反射在 220+ 模组环境中的兼容性；配置写入后的热重载/重启语义。
-6. **性能**：大型整合包下索引构建与 GUI 覆盖层不能卡顿；索引异步、分页、按需。
-7. **IP / 命名**：`my-KEI` 是对 Blue Archive Kei 的名字致敬；公开仓库不得使用官方素材，README 保留声明。
+1. **GregTech / 模组配方读取**：当前仅接原版 `RecipeManager`；GTCEu Modern 配方未必都在其中，需要验证 EMI API、GTCEu recipe API 或 KubeJS 数据的接入方式（Monifactory 独立副本兼容性冒烟仍待做）。
+2. **FTB Quests 进度 API**：任务书 SNBT 文本解析已完成并在 Monifactory 任务书验证；玩家任务进度 API 尚未接入，可用性待验证。
+3. **Rhino 沙箱逃逸风险**：M5 尚未开始；后续需写安全测试（禁止 `java.type`、`Packages`、反射、文件、网络），并设置指令/时间预算。
+4. **DeepSeek tool calling / 流式**：tool calls、多轮工具调用与图片输入已在 `deepseek-flash` 实测；当前只实现非流式，流式 delta 尚未实现。
+5. **GUI 操作与设置修改**：设置/配置写入流程已实现并验证；Screen 控件/槽位反射在 221 模组 Monifactory 环境的兼容性仍待独立副本冒烟，模组自定义 Screen 仅尽力支持。
+6. **性能**：索引异步构建、工具结果分页/截断已实现；大型整合包（221 模组）下启动与索引性能仍待 Monifactory 环境验证。
+7. **IP / 命名**：`my-KEI` 是对 Blue Archive Kei 的名字致敬；公开仓库不得使用官方素材（README 目前没有单独声明，公开发布前建议由用户确认补充）。
 8. **许可证**：已确认为 GPL-3.0。参考既有项目时注意 AURA 为 All Rights Reserved，不能复制其代码；Synapse/mc-blockpilot/PackMind 等为 MIT/Apache-2.0，与 GPL-3.0 不兼容，只能借鉴思路，不能复制代码。
-9. **快捷键冲突**：`Shift+F8` 需通过 Forge `KeyMapping` 带 `KeyModifier.SHIFT` 注册；Monifactory 中 F8 已分配给 AURA，需在实际实例中确认 `Shift+F8` 正常触发且不会误触 AURA。
+9. **快捷键冲突**：`Shift+F8` 已通过 Forge `KeyMapping` 带 `KeyModifier.SHIFT` 注册并在 `my-KEI-Test` 验证；Monifactory 中 F8 已分配给 AURA，仍需在整合包独立副本确认 `Shift+F8` 不会误触 AURA。
 
 ## 8. 决策记录
 
@@ -288,17 +302,18 @@ Java 包名已确认为 `top.qwind.mykei`。
 | 项目名 / 模组 ID / 指令 | `my-KEI` / `mykei` / `/kei` |
 | Java 包名 | `top.qwind.mykei` |
 | 许可证 | GPL-3.0（GPLv3，仓库提供 `LICENSE` 全文） |
-| 默认权限与写确认 | `observe`；写操作逐次确认 |
+| 默认权限与写确认 | `observe`；PLAY 写操作逐次确认（可本次会话允许）；OPERATOR 级工具每次单独确认 |
 | UI 名称 / 呼出方式 | `KEI OS`；`/kei` 客户端命令或 `Shift+F8` |
-| 产品特性（README） | 全知（含用户允许时的网络搜索）、全能（待实现）、角色扮演/角色卡（待实现） |
+| 产品特性（README） | 全知（含用户允许时的网络搜索，核心已实现）、全能（实现中，核心已实现；脚本沙箱/完整合成等未做）、角色扮演/角色卡（待实现） |
 | 形态 | 游戏内自带 UI（玩家侧；agent 看不到该 UI） |
 | 架构路线 | C：模组内完整 agent 循环 + MCP-ready 工具层 |
 | 平台 | Minecraft 1.20.1 Forge 47.x，Java 17；首个目标 Monifactory |
 | 默认 LLM | DeepSeek（OpenAI 兼容），可切换其他端点/Ollama |
 | 权限模型 | observe / play / operator + 确认 + 审计 + 回滚 |
-| 脚本 | Rhino 沙箱 JS，仅白名单工具 API |
+| 脚本 | Rhino 沙箱 JS，仅白名单工具 API（M5 规划，尚未实现） |
 | 全能底座（Plan 1） | 已实现（2026-12-22）：权限设置页、operator 逐次确认、`/kei stop`、动作 HUD/取消、private singleplayer `command.run`（permission 4）、`settings.get/set/rollback`、`config.list/write`（Forge + raw 配置，备份/回滚/敏感保护）；147 单测 + my-KEI-Test 实机验证 |
 | 直接交互（Plan 2） | 已实现（2026-12-22）：`block.use/mine`、`item.use`、`entity.interact/attack`、`inventory.select/move`、`container.read/take/put`、`chat.send` + `world.scan` entityId + 槽位统一；每 tick 调度/触及/视线/取消；167 单测 + my-KEI-Test 实机验证 block.mine/container/inventory/chat 与视角不变 |
 | 回退层（Plan 3） | 已实现（2026-12-22）：确认覆盖层（不替换目标界面、拦截输入/吞掉 release）、结构化 `gui.screen`、`screen.screenshot(include_screen)`、`input.mouse_move/click/key/scroll/text`、`FallbackSession` 自动恢复；整分支审查发现的取消/确认/可见性/分页/HUD/长确认卡/隐藏面等问题已修复并补测 |
-| 实测补齐（2026-12-22） | 修正确认策略（play 工具在 operator 下也可会话允许；operator 工具仍逐次确认）、`maxToolRounds` 默认 32、`command.run` 批量命令、`player.move_to/look_at/rotate`、`block.use_many`、`container.take_all/put_all`；217 单测通过 |
-| 当前阶段 | M0–M2 + 全能三阶段 + 实测后 play 能力补齐（移动/视角/批量操作/确认策略）已实现并通过 217 个单测；后续可做 Monifactory 兼容性冒烟与发布 |
+| 实测补齐（2026-12-22） | 修正确认策略（play 工具在 operator 下也可会话允许；operator 工具仍逐次确认）、`maxToolRounds` 默认 32、`command.run` 批量命令、`player.move_to/look_at/rotate`、`block.use_many`、`container.take_all/put_all`；210 单测通过 |
+| 测试精简（2026-12-23） | 删除 7 个低价值/重复用例（元数据与 schema、默认值、纯格式化/字符串辅助、与现有测试重复的集成/兼容覆盖），将最大命令长度边界并入 `CommandRunToolTest`；210 单测通过 |
+| 当前阶段 | M0–M2 核心 + 全能三阶段 + 实测后 play 能力补齐（移动/视角/批量操作/确认策略）已实现并通过 210 个单测；标签 `v2.0.ef08419` 已推送；后续待人工复测新工具、Monifactory 兼容性冒烟与发布状态确认 |

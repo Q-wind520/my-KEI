@@ -26,13 +26,13 @@ my-KEI, 一个为 Minecraft 整合包玩家设计的 AI Agent 项目。
 
 ## 开发和贡献
 
-详见 [CONTRIBUTING.md](暂无) 
+详见 [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## 贡献与支持
 
 感谢 star 本项目，也欢迎大家留下 issue 或 pr ！
 
-Ko-fi [为作者买一杯咖啡](https://ko-fi.com/qwqwind520)
+Ko-fi: [为作者买一杯咖啡](https://ko-fi.com/qwqwind520)
 
 Wechat-reward & Alipay ![赞助作者](docs/img/Wx_Alipay.jpg)
 

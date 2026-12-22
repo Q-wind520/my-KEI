@@ -1,5 +1,8 @@
 # 全能直接交互（不转视角）Implementation Plan（Plan 2/3）
 
+> **归档文档（2026-12-23）**：本文是已完成的历史实施计划/设计，不再维护，复选框等执行痕迹未回填；实际完成状态以 [ROADMAP](../../ROADMAP.md) 与 [HANDOFF](../../HANDOFF.md) 为准，当前架构见 [DESIGN](../../DESIGN.md)。
+
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 在私人单人 integrated server 上实现按下述目标寻址的直接交互：`block.use`、`block.mine`、`item.use`、`entity.interact`、`entity.attack`、`inventory.select`、`inventory.move`、`container.read/take/put`、`chat.send`，全程不修改玩家 yaw/pitch，遵守触及距离/视线/原版与 Forge 规则，支持跨 tick 推进与取消。
@@ -8,7 +11,7 @@
 
 **Tech Stack:** Minecraft 1.20.1、Forge 47.4.28、Java 17、Gson、JUnit Jupiter 5.10.2。
 
-**Spec:** `docs/superpowers/specs/2026-12-22-omnipotence-design.md`（依赖 Plan 1 的 `ActionController`/`ActionGate`/`ToolContext`/`IntegratedServerBridge`/`SingleplayerGuard`/`ToolRegistry` 策略）。
+**Spec:** `docs/archive/specs/2026-12-22-omnipotence-design.md`（依赖 Plan 1 的 `ActionController`/`ActionGate`/`ToolContext`/`IntegratedServerBridge`/`SingleplayerGuard`/`ToolRegistry` 策略）。
 
 ## Global Constraints
 
@@ -213,4 +216,4 @@
 
 ## 后续计划
 
-- Plan 3（`docs/superpowers/plans/2026-12-22-omnipotence-fallback-input.md`）：确认覆盖层、结构化读屏、界面截图、模拟键鼠与 KEI OS 恢复。
+- Plan 3（`docs/archive/plans/2026-12-22-omnipotence-fallback-input.md`）：确认覆盖层、结构化读屏、界面截图、模拟键鼠与 KEI OS 恢复。

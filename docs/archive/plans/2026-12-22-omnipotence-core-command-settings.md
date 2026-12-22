@@ -1,5 +1,8 @@
 # 全能底座：权限 / 命令 / 设置读写 Implementation Plan（Plan 1/3）
 
+> **归档文档（2026-12-23）**：本文是已完成的历史实施计划/设计，不再维护，复选框等执行痕迹未回填；实际完成状态以 [ROADMAP](../../ROADMAP.md) 与 [HANDOFF](../../HANDOFF.md) 为准，当前架构见 [DESIGN](../../DESIGN.md)。
+
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 把权限与确认策略真正接线，提供单人最高权限 `command.run`、Minecraft Options / Forge ModConfig / raw 配置文件读写与备份回滚、`/kei stop`、权限设置页与写操作可见性/取消底座。
@@ -8,7 +11,7 @@
 
 **Tech Stack:** Minecraft 1.20.1、Forge 47.4.28、Java 17、Gson、NightConfig（随 Forge 提供，用于 TOML 语法校验）、JUnit Jupiter 5.10.2。
 
-**Spec:** `docs/superpowers/specs/2026-12-22-omnipotence-design.md`
+**Spec:** `docs/archive/specs/2026-12-22-omnipotence-design.md`
 
 ## Global Constraints
 
@@ -332,5 +335,5 @@
 
 ## 后续计划
 
-- Plan 2（`docs/superpowers/plans/2026-12-22-omnipotence-direct-interaction.md`）：不转视角的直接方块/实体/容器/背包交互与实机验证。
-- Plan 3（`docs/superpowers/plans/2026-12-22-omnipotence-fallback-input.md`）：确认覆盖层、结构化读屏、界面截图、模拟键鼠与 KEI OS 恢复。
+- Plan 2（`docs/archive/plans/2026-12-22-omnipotence-direct-interaction.md`）：不转视角的直接方块/实体/容器/背包交互与实机验证。
+- Plan 3（`docs/archive/plans/2026-12-22-omnipotence-fallback-input.md`）：确认覆盖层、结构化读屏、界面截图、模拟键鼠与 KEI OS 恢复。

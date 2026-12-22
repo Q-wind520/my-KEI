@@ -1,11 +1,13 @@
 # my-KEI 全能（Omnipotence）设计
 
+> **归档文档（2026-12-23）**：本文是已完成的历史设计，不再维护；实际完成状态以 [ROADMAP](../../ROADMAP.md) 与 [HANDOFF](../../HANDOFF.md) 为准，当前架构见 [DESIGN](../../DESIGN.md)。
+
 > **2026-12-22 实测后修订（用户反馈）**：原设计曾声明不做移动/转视角并要求 operator 权限下所有 mutating 工具逐次确认；经用户实机测试后修订为：
 > - 仅 `tool.permission() == OPERATOR` 的工具（`command.run`、`config.write`、`settings.set`、`settings.rollback`）逐次确认且禁止会话允许；`PLAY` 级工具（放置/破坏/交互/容器/移动/视角）在 `confirmWrites=true` 时支持一次确认后“本次会话允许”，即使当前权限为 operator。
 > - 新增 `player.move_to`（安全寻路移动）、`player.look_at` / `player.rotate`（显式视角控制）、`block.use_many`、`container.take_all` / `container.put_all`、`command.run.commands` 批量命令，并提高默认 `maxToolRounds` 到 32；直接交互工具仍不隐式改视角/位置。
 > - 以下历史文本中的“不得移动/转视角/禁止平面视角”等条款以本节修订为准。
 
-- 状态：设计草案（待用户确认）
+- 状态：已实施并归档（历史设计；实测修订见顶部说明）
 - 日期：2026-12-22
 - 范围：README 特性「全能」的第一期实现设计——权限接线、任意 `/` 命令、设置/配置读写、不转视角的直接交互、以及可选的键鼠/读屏回退层
 - 不在本期：M5 Rhino 脚本沙箱、M6 多人服务端 companion、角色扮演/角色卡
