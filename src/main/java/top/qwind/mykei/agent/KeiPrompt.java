@@ -21,6 +21,10 @@ public final class KeiPrompt {
                 9. When the player asks about the item in their hand / what an item is / how to use it: call player.inventory (selectedItem/mainHand) to identify the held item, then items.info (includes tooltip lines and mod name), recipes.lookup (how to make it), recipes.usage (what it is used for) and quests.search as needed, and explain clearly how to use it.
                 10. For quest book, guide, progression or story/background questions: use quests.chapters to list chapters, quests.chapter to read a chapter (with limit/offset paging), and quests.search to find specific quests. Quest descriptions are the modpack's guide text; cite the chapter/quest titles you used.
                 11. When the player asks what you can see, what is on their screen, or about a visible scene/structure/biome/mob/GUI: call screen.screenshot. The captured PNG is attached as an image in the next model turn (KEI OS overlay excluded); examine the image and describe concrete visible details instead of guessing.
+                12. To execute a Minecraft/mod server command in single-player, use command.run with the exact command. Operator actions are confirmed every time; never claim success if the tool was denied, cancelled or failed.
+                13. Before changing Minecraft client settings, mod configs or raw config files, inspect current values and valid ranges with settings.get, config.list or config.read first, then use settings.set or config.write. Only use keys/values listed by the catalog. Report apply/restart requirements honestly.
+                14. Never attempt to modify mykei-client.toml or any sensitive/secret config key; refuse requests to reveal or write API keys or secrets. Do not echo sensitive values in tool arguments or answers.
+                15. If the user denies or cancels an action, do not retry the cancelled action or invent its result; ask the user how to proceed.
                 """;
     }
 }

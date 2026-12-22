@@ -37,6 +37,15 @@ import top.qwind.mykei.tool.knowledge.QuestsSearchTool;
 import top.qwind.mykei.tool.knowledge.RecipesCraftableTool;
 import top.qwind.mykei.tool.knowledge.RecipesLookupTool;
 import top.qwind.mykei.tool.knowledge.RecipesUsageTool;
+import top.qwind.mykei.tool.settings.BackupStore;
+import top.qwind.mykei.tool.settings.ConfigListTool;
+import top.qwind.mykei.tool.settings.ConfigWriteTool;
+import top.qwind.mykei.tool.settings.MinecraftForgeConfigAccess;
+import top.qwind.mykei.tool.settings.MinecraftOptionsAccess;
+import top.qwind.mykei.tool.settings.RawConfigService;
+import top.qwind.mykei.tool.settings.SettingsManager;
+import top.qwind.mykei.tool.settings.SettingsRollbackTool;
+import top.qwind.mykei.tool.settings.SettingsSetTool;
 import top.qwind.mykei.tool.web.WebSearchTool;
 import top.qwind.mykei.web.WebSearchClient;
 
@@ -123,6 +132,16 @@ public final class KeiService {
         HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
         registry.register(new WebSearchTool(new WebSearchClient(httpClient),
                 KeiConfig.webSearchUrl(), KeiConfig.webSearchMaxResults()));
+
+        BackupStore backups = new BackupStore(gameDir.resolve("mykei").resolve("backups"));
+        RawConfigService rawConfigs = new RawConfigService(configDir, backups, 2000);
+        MinecraftForgeConfigAccess forgeConfigs = new MinecraftForgeConfigAccess();
+        SettingsManager settingsManager = new SettingsManager(new MinecraftOptionsAccess(), forgeConfigs,
+                rawConfigs, backups);
+        registry.register(new SettingsSetTool(settingsManager));
+        registry.register(new SettingsRollbackTool(settingsManager));
+        registry.register(new ConfigListTool(forgeConfigs));
+        registry.register(new ConfigWriteTool(settingsManager, rawConfigs));
 
         ChatModel model = new OpenAiClient(
                 () -> KeiConfig.apiUrl(),

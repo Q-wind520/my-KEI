@@ -32,6 +32,7 @@ import net.minecraft.world.phys.HitResult;
 import top.qwind.mykei.client.KeiScreen;
 import top.qwind.mykei.client.ScreenCaptureService;
 import top.qwind.mykei.knowledge.ClientTranslations;
+import top.qwind.mykei.tool.settings.MinecraftOptionsAccess;
 import top.qwind.mykei.util.KeiThreads;
 
 public final class MinecraftGameQueries implements GameQueries {
@@ -201,6 +202,13 @@ public final class MinecraftGameQueries implements GameQueries {
                 volumes.addProperty(source.getName(), round(options.getSoundSourceVolume(source), 2));
             }
             out.add("volumes", volumes);
+            try {
+                MinecraftOptionsAccess access = new MinecraftOptionsAccess();
+                out.add("options", access.snapshot());
+                out.add("catalog", access.catalog());
+            } catch (Exception e) {
+                out.addProperty("optionsError", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            }
             return out;
         });
     }
