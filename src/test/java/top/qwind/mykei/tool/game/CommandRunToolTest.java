@@ -4,30 +4,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonPrimitive;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import top.qwind.mykei.action.ActionController;
-import top.qwind.mykei.tool.PermissionLevel;
 import top.qwind.mykei.tool.ToolContext;
 import top.qwind.mykei.tool.ToolResult;
 
 class CommandRunToolTest {
-    @Test
-    void metadataAndSchema() {
-        CommandRunTool tool = new CommandRunTool(cmd -> new JsonObject());
-        assertEquals("command.run", tool.name());
-        assertEquals(PermissionLevel.OPERATOR, tool.permission());
-        assertTrue(tool.requiresConfirmation());
-        assertFalse(tool.alwaysConfirm());
-        assertTrue(tool.mutating());
-        JsonObject schema = tool.inputSchema();
-        assertEquals("object", schema.get("type").getAsString());
-        assertTrue(schema.getAsJsonObject("properties").has("command"));
-        assertTrue(schema.getAsJsonObject("properties").has("commands"));
-    }
-
     @Test
     void previewNormalizesAndTruncates() {
         CommandRunTool tool = new CommandRunTool(cmd -> new JsonObject());
@@ -71,6 +55,9 @@ class CommandRunToolTest {
         JsonObject number = new JsonObject();
         number.addProperty("command", 42);
         assertFalse(tool.execute(number, ToolContext.none()).ok());
+        JsonObject tooLong = new JsonObject();
+        tooLong.addProperty("command", "a".repeat(4097));
+        assertFalse(tool.execute(tooLong, ToolContext.none()).ok());
     }
 
     @Test

@@ -141,8 +141,6 @@ class SettingsToolsTest {
         return f;
     }
 
-    private static int count(JsonElement... ignored) { return 0; }
-
     @Test
     void settingsSetToolMetadataPreviewExecuteAndErrors(@TempDir Path dir) throws Exception {
         Fixture f = fixture(dir);

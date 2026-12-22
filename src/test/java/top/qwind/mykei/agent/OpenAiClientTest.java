@@ -89,7 +89,7 @@ class OpenAiClientTest {
     }
 
     @Test
-    void parsesPlainContentAndDoesNotDuplicatePath() throws Exception {
+    void parsesPlainContent() throws Exception {
         AtomicReference<String> body = new AtomicReference<>();
         AtomicReference<String> auth = new AtomicReference<>();
         AtomicInteger hits = new AtomicInteger();
@@ -162,13 +162,10 @@ class OpenAiClientTest {
 
     @Test
     void blankKeyFailsWithoutNetworkRequest() {
-        AtomicInteger hits = new AtomicInteger();
-        server = null;
         OpenAiClient client = new OpenAiClient("http://127.0.0.1:1", "", "m", Duration.ofSeconds(1), new Gson());
         AgentException ex = assertThrows(AgentException.class,
                 () -> client.complete(List.of(AgentMessage.user("hi")), List.of(), new AtomicBoolean(false)));
         assertTrue(ex.getMessage().contains("API Key") || ex.getMessage().contains("apiKey"));
-        assertEquals(0, hits.get());
     }
 
     @Test

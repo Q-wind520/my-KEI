@@ -73,7 +73,6 @@ class RawConfigServiceTest {
         assertEquals("{\"a\":1}", Files.readString(configDir.resolve("bad.json")));
         assertThrows(IllegalArgumentException.class, () -> service.write("mykei-client.toml", "x = 1"));
         assertThrows(IllegalArgumentException.class, () -> service.write("../x.json", "{}"));
-        assertThrows(IllegalArgumentException.class, () -> service.write("../x.json", "{}"));
         assertThrows(Exception.class, () -> service.write("big.json", "{\"a\":\"" + "x".repeat(130 * 1024) + "\"}"));
         Files.writeString(configDir.resolve("secret.toml"), "apiKey = \"sk-old\"\n");
         Exception oldSecret = assertThrows(Exception.class,

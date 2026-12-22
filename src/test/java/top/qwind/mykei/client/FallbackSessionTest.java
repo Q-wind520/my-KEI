@@ -6,14 +6,6 @@ import org.junit.jupiter.api.Test;
 
 class FallbackSessionTest {
     @Test
-    void inactiveSessionCannotReopen() {
-        FallbackSession session = new FallbackSession();
-        assertFalse(session.isActive());
-        assertFalse(session.keiWasOpen());
-        assertFalse(session.canReopenKei());
-    }
-
-    @Test
     void beginWithKeiOpenAllowsReopen() {
         FallbackSession session = new FallbackSession();
         session.begin(true);

@@ -77,6 +77,8 @@ class WebSearchToolTest {
         assertEquals("web.search", tool.name());
         assertEquals(PermissionLevel.OBSERVE, tool.permission());
         assertTrue(tool.requiresConfirmation());
+        assertTrue(tool.alwaysConfirm());
+        assertFalse(tool.mutating());
         assertEquals("object", tool.inputSchema().get("type").getAsString());
 
         ToolRegistry registry = new ToolRegistry(audit, (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE), 8000);
