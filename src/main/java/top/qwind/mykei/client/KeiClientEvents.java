@@ -62,7 +62,7 @@ public final class KeiClientEvents {
 
     @SubscribeEvent
     public static void onOverlayMouseReleased(ScreenEvent.MouseButtonReleased.Pre event) {
-        if (KeiConfirmationOverlay.isShowingOverlay()) {
+        if (KeiConfirmationOverlay.handleMouseReleased(event.getButton())) {
             event.setCanceled(true);
         }
     }
@@ -123,6 +123,7 @@ public final class KeiClientEvents {
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
+        InputSimulator.tickPendingRelease();
         if (openRequested) {
             openRequested = false;
             Minecraft.getInstance().setScreen(new KeiScreen());
@@ -140,8 +141,7 @@ public final class KeiClientEvents {
         if (fallback != null) {
             boolean previousKei = previous instanceof KeiScreen || previous instanceof KeiSettingsScreen;
             boolean currentKei = current instanceof KeiScreen || current instanceof KeiSettingsScreen;
-            if (!fallback.isActive() && previousKei && current != null && !currentKei
-                    && controller != null && (controller.isRunning() || controller.pendingConfirmation() != null)) {
+            if (!fallback.isActive() && previousKei && current != null && !currentKei) {
                 fallback.begin(true);
             }
             if (fallback.isActive()) {

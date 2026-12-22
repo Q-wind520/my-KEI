@@ -10,6 +10,8 @@ import org.lwjgl.glfw.GLFW;
 import top.qwind.mykei.tool.ConfirmationResult;
 
 public final class KeiConfirmationOverlay {
+    private static final java.util.Set<Integer> SWALLOW_RELEASES =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final int COLOR_PANEL = 0xFF140E13;
     private static final int COLOR_TEXT = 0xFFF8ECEE;
     private static final int COLOR_MUTED = 0xFFC9AEAF;
@@ -124,6 +126,7 @@ public final class KeiConfirmationOverlay {
         if (!isShowingOverlay()) {
             return false;
         }
+        SWALLOW_RELEASES.add(button);
         if (button != 0) {
             return true;
         }
@@ -149,6 +152,14 @@ public final class KeiConfirmationOverlay {
             controller.resolveConfirmation(ConfirmationResult.DENY);
         }
         return true;
+    }
+
+    public static boolean handleMouseReleased(int button) {
+        if (isShowingOverlay()) {
+            SWALLOW_RELEASES.remove(button);
+            return true;
+        }
+        return SWALLOW_RELEASES.remove(button);
     }
 
     public static boolean handleKeyPressed(int keyCode) {

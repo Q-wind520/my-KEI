@@ -3,9 +3,13 @@ package top.qwind.mykei.client;
 import com.google.gson.JsonObject;
 import java.lang.reflect.Field;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
 import top.qwind.mykei.action.InputActions;
@@ -14,6 +18,11 @@ import top.qwind.mykei.action.KeyNames;
 import top.qwind.mykei.util.KeiThreads;
 
 public final class InputSimulator implements InputActions {
+    private record PendingRelease(double x, double y, int button, Screen screen,
+                                  CompletableFuture<JsonObject> future) {
+    }
+
+    private static final AtomicReference<PendingRelease> PENDING_RELEASE = new AtomicReference<>();
     private final InputSimulationState state = new InputSimulationState();
 
     @Override
@@ -28,19 +37,85 @@ public final class InputSimulator implements InputActions {
     @Override
     public JsonObject click(int x, int y, String button) throws Exception {
         int buttonId = buttonId(button);
-        return KeiThreads.callClient(() -> {
+        CompletableFuture<JsonObject> future = new CompletableFuture<>();
+        boolean down = KeiThreads.callClient(() -> {
             Screen screen = requireExternalScreen();
             screen.mouseMoved(x, y);
             updateHoveredSlot(screen, x, y);
-            boolean down = screen.mouseClicked(x, y, buttonId);
+            if (screen instanceof AbstractContainerScreen<?> containerScreen && buttonId >= 0 && buttonId <= 2) {
+                Slot slot = findSlotAt(containerScreen, x, y);
+                if (slot != null) {
+                    Minecraft minecraft = Minecraft.getInstance();
+                    if (minecraft.gameMode != null && minecraft.player != null) {
+                        minecraft.gameMode.handleInventoryMouseClick(containerScreen.getMenu().containerId,
+                                slot.index, buttonId, ClickType.PICKUP, minecraft.player);
+                        JsonObject out = result(containerScreen, "click", x, y);
+                        out.addProperty("button", buttonId == 0 ? "left" : buttonId == 1 ? "right" : "middle");
+                        out.addProperty("handled", true);
+                        out.addProperty("slot", slot.index);
+                        state.releaseButton(buttonId);
+                        future.complete(out);
+                        return true;
+                    }
+                }
+            }
+            boolean pressed = screen.mouseClicked(x, y, buttonId);
             state.pressButton(buttonId);
-            boolean up = screen.mouseReleased(x, y, buttonId);
-            state.releaseButton(buttonId);
-            JsonObject out = result(screen, "click", x, y);
-            out.addProperty("button", button == null ? "left" : button.toLowerCase(Locale.ROOT));
-            out.addProperty("handled", down || up);
-            return out;
+            PendingRelease pending = new PendingRelease(x, y, buttonId, screen, future);
+            PENDING_RELEASE.set(pending);
+            future.whenComplete((value, error) -> {
+                if (future.isCancelled()) {
+                    PENDING_RELEASE.compareAndSet(pending, null);
+                    state.releaseButton(buttonId);
+                }
+            });
+            return pressed;
         });
+        try {
+            return future.get(2, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            PENDING_RELEASE.set(null);
+            state.releaseButton(buttonId);
+            try {
+                KeiThreads.callClient(() -> {
+                    Screen screen = Minecraft.getInstance() == null ? null : Minecraft.getInstance().screen;
+                    if (screen != null && !(screen instanceof KeiScreen) && !(screen instanceof KeiSettingsScreen)) {
+                        screen.mouseReleased(x, y, buttonId);
+                    }
+                    return null;
+                });
+            } catch (Exception ignored) {
+            }
+            throw new IllegalStateException("Click release timed out or failed", e);
+        }
+    }
+
+    public static void tickPendingRelease() {
+        PendingRelease pending = PENDING_RELEASE.getAndSet(null);
+        if (pending == null || pending.future().isDone()) {
+            return;
+        }
+        try {
+            Minecraft minecraft = Minecraft.getInstance();
+            Screen current = minecraft == null ? null : minecraft.screen;
+            Screen target = current != null && !(current instanceof KeiScreen) && !(current instanceof KeiSettingsScreen)
+                    ? current : pending.screen();
+            boolean up = target != null && target.mouseReleased(pending.x(), pending.y(), pending.button());
+            JsonObject out = result(target, "click", (int) pending.x(), (int) pending.y());
+            String buttonName = pending.button() == 0 ? "left" : pending.button() == 1 ? "right" : "middle";
+            out.addProperty("button", buttonName);
+            out.addProperty("handled", up);
+            pending.future().complete(out);
+        } catch (Throwable t) {
+            pending.future().completeExceptionally(t);
+        }
+    }
+
+    public static void clearPendingRelease() {
+        PendingRelease pending = PENDING_RELEASE.getAndSet(null);
+        if (pending != null && !pending.future().isDone()) {
+            pending.future().completeExceptionally(new IllegalStateException("Cancelled"));
+        }
     }
 
     @Override
@@ -168,6 +243,18 @@ public final class InputSimulator implements InputActions {
         return out;
     }
 
+    private static Slot findSlotAt(AbstractContainerScreen<?> containerScreen, double x, double y) {
+        int left = containerScreen.getGuiLeft();
+        int top = containerScreen.getGuiTop();
+        for (Slot slot : containerScreen.getMenu().slots) {
+            if (x >= left + slot.x && x < left + slot.x + 16
+                    && y >= top + slot.y && y < top + slot.y + 16 && slot.isActive()) {
+                return slot;
+            }
+        }
+        return null;
+    }
+
     private static void updateHoveredSlot(Screen screen, double x, double y) {
         if (!(screen instanceof AbstractContainerScreen<?> containerScreen)) {
             return;
@@ -183,7 +270,13 @@ public final class InputSimulator implements InputActions {
                     break;
                 }
             }
-            Field field = ObfuscationReflectionHelper.findField(AbstractContainerScreen.class, "f_97734_");
+            Field field;
+            try {
+                field = AbstractContainerScreen.class.getDeclaredField("hoveredSlot");
+            } catch (NoSuchFieldException e) {
+                field = ObfuscationReflectionHelper.findField(AbstractContainerScreen.class, "f_97734_");
+            }
+            field.setAccessible(true);
             field.set(containerScreen, hovered);
         } catch (Throwable ignored) {
         }
