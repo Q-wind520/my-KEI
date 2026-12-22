@@ -1,9 +1,12 @@
 package top.qwind.mykei.client;
 
 public final class FallbackSession {
+    public enum TickAction {
+        NONE, REOPEN_KEI
+    }
+
     private boolean active;
     private boolean keiWasOpen;
-    private boolean reopenRequested;
     private Object expectedScreen;
 
     public synchronized void begin(boolean keiWasOpen) {
@@ -16,7 +19,6 @@ public final class FallbackSession {
         }
         active = true;
         this.keiWasOpen = keiWasOpen;
-        reopenRequested = false;
         this.expectedScreen = expectedScreen;
     }
 
@@ -32,20 +34,6 @@ public final class FallbackSession {
         return active && keiWasOpen;
     }
 
-    public synchronized void requestReopen() {
-        if (canReopenKei()) {
-            reopenRequested = true;
-        }
-    }
-
-    public synchronized boolean wantsReopen() {
-        return active && reopenRequested;
-    }
-
-    public synchronized void clearReopen() {
-        reopenRequested = false;
-    }
-
     public synchronized void expectScreen(Object screen) {
         if (active) {
             expectedScreen = screen;
@@ -56,10 +44,48 @@ public final class FallbackSession {
         return active && screen != null && expectedScreen != null && screen != expectedScreen;
     }
 
+    /**
+     * Advances the fallback state machine for one client tick. KeiClientEvents only
+     * performs the returned UI action and updates its last-screen tracking.
+     */
+    public synchronized TickAction onTick(boolean previousKei, Object current, boolean currentKei,
+                                          boolean controllerRunning, boolean recentToolActivity,
+                                          boolean actionActive) {
+        if (!active) {
+            if (previousKei && current != null && !currentKei && recentToolActivity) {
+                begin(true, current);
+            }
+            return TickAction.NONE;
+        }
+        if (currentKei) {
+            close();
+            return TickAction.NONE;
+        }
+        if (current == null) {
+            if (controllerRunning) {
+                return TickAction.NONE;
+            }
+            if (canReopenKei()) {
+                close();
+                return TickAction.REOPEN_KEI;
+            }
+            close();
+            return TickAction.NONE;
+        }
+        if (isUnexpectedScreen(current)) {
+            if (controllerRunning && (actionActive || recentToolActivity)) {
+                expectScreen(current);
+                return TickAction.NONE;
+            }
+            reset();
+            return TickAction.NONE;
+        }
+        return TickAction.NONE;
+    }
+
     public synchronized void close() {
         active = false;
         keiWasOpen = false;
-        reopenRequested = false;
         expectedScreen = null;
     }
 

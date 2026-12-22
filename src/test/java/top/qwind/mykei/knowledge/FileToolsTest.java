@@ -69,6 +69,12 @@ class FileToolsTest {
         assertTrue(redacted.contains("\"authorization\": \"***\""));
         assertTrue(redacted.contains("\"privateKey\": \"***\""));
         assertTrue(redacted.contains("\"url\": \"https://api.deepseek.com\""));
+        assertTrue(FileTools.redactConfigText("'token' = \"sk-123\"", "").contains("'token' = \"***\""));
+        assertTrue(FileTools.redactConfigText("'secret': 'abc'", "").contains("'secret': '***'"));
+        assertTrue(FileTools.redactConfigText("'password' = 'pw'", "").contains("'password' = '***'"));
+        String bearer = FileTools.redactConfigText("Bearer abcdef123456", "");
+        assertFalse(bearer.contains("abcdef123456"));
+        assertTrue(bearer.contains("Bearer ***"), bearer);
     }
 
     @Test
@@ -78,8 +84,14 @@ class FileToolsTest {
         assertTrue(FileTools.containsSensitiveData("password: hunter2"));
         assertTrue(FileTools.containsSensitiveData("{\"key\": \"value-123\"}"));
         assertTrue(FileTools.containsSensitiveData("key = \"value-123\""));
+        assertTrue(FileTools.containsSensitiveData("nested.key = \"value-123\""));
+        assertTrue(FileTools.containsSensitiveData("'token' = \"sk-123\""));
+        assertTrue(FileTools.containsSensitiveData("'secret': 'abc'"));
+        assertTrue(FileTools.containsSensitiveData("'password' = 'pw'"));
         assertTrue(FileTools.containsSensitiveData("Authorization: Bearer abcdef123456"));
         assertFalse(FileTools.containsSensitiveData("keyboard = \"qwerty\""));
+        assertFalse(FileTools.containsSensitiveData("hotkey = \"K\""));
+        assertFalse(FileTools.containsSensitiveData("monkey = \"x\""));
         assertFalse(FileTools.containsSensitiveData(null));
         assertFalse(FileTools.containsSensitiveData(""));
     }

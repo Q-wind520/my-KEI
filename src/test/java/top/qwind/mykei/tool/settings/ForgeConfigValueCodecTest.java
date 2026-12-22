@@ -67,4 +67,11 @@ class ForgeConfigValueCodecTest {
         assertTrue(MinecraftForgeConfigAccess.isProtectedConfig("other", "MYKEI-CLIENT.TOML"));
         assertFalse(MinecraftForgeConfigAccess.isProtectedConfig("create", "create-client.toml"));
     }
+
+    @Test
+    void fromJsonEmptyListPreservesIntegerAndDecimalNumbers() {
+        Object converted = MinecraftForgeConfigAccess.fromJson(
+                JsonParser.parseString("[1, 2, 3.5, 4]"), List.of());
+        assertEquals(List.of(1, 2, 3.5, 4), converted);
+    }
 }

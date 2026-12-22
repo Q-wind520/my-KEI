@@ -87,6 +87,10 @@ public final class ItemUseTool implements KeiTool {
             if (data != null && data.has("cancelled") && data.get("cancelled").getAsBoolean()) {
                 return ToolResult.error("Cancelled");
             }
+            if (data != null && data.has("aborted") && data.get("aborted").getAsBoolean()) {
+                String reason = data.has("reason") ? data.get("reason").getAsString() : "Item use aborted";
+                return ToolResult.error(reason == null || reason.isBlank() ? "Item use aborted" : reason);
+            }
             return ToolResult.ok(data);
         } catch (Exception e) {
             return ToolResult.error(ToolSupport.errorMessage(e));

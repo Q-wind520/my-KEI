@@ -241,7 +241,19 @@ public final class MinecraftForgeConfigAccess implements ForgeConfigAccess {
             return primitive.getAsBoolean();
         }
         if (primitive.isNumber()) {
-            return primitive.getAsDouble();
+            String raw = primitive.getAsString();
+            if (raw.indexOf('.') >= 0 || raw.indexOf('e') >= 0 || raw.indexOf('E') >= 0) {
+                return primitive.getAsDouble();
+            }
+            try {
+                long value = Long.parseLong(raw);
+                if (value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE) {
+                    return (int) value;
+                }
+                return value;
+            } catch (NumberFormatException e) {
+                return primitive.getAsDouble();
+            }
         }
         return primitive.getAsString();
     }

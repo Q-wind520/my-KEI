@@ -64,6 +64,10 @@ public final class SettingsSetTool implements KeiTool {
         if (key == null || key.isBlank()) {
             return "Invalid settings.set: missing key";
         }
+        key = key.trim();
+        if (args == null || !args.has("value")) {
+            return "Invalid settings.set: missing value";
+        }
         try {
             String preview = manager.previewSet(key, value);
             return preview.length() > 500 ? preview.substring(0, 500) : preview;

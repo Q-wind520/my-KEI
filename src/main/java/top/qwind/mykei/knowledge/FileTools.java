@@ -10,19 +10,10 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import top.qwind.mykei.config.SecretRedactor;
 
 public final class FileTools {
-    private static final Pattern SECRET_LINE = Pattern.compile(
-            "(?im)(\"?[A-Za-z0-9_.-]*(?:api[_-]?key|apikey|authorization|private[_-]?key|access[_-]?key"
-                    + "|token|secret|password|passwd|credential)[A-Za-z0-9_.-]*\"?\\s*[:=]\\s*"
-                    + "|[\"']?key[\"']?\\s*[:=]\\s*)"
-                    + "(\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*'|[^\\r\\n#,\\}]*)"
-                    + "|(?i)\\b(?:bearer|basic)\\s+[A-Za-z0-9._~+/=-]{8,}");
-
     private FileTools() {
     }
 
@@ -107,10 +98,7 @@ public final class FileTools {
     }
 
     public static boolean containsSensitiveData(String text) {
-        if (text == null || text.isEmpty()) {
-            return false;
-        }
-        return SECRET_LINE.matcher(text).find();
+        return SecretRedactor.containsSensitiveData(text);
     }
 
     public static String redactConfigText(String text, String apiKey) {
@@ -118,12 +106,6 @@ public final class FileTools {
             return "";
         }
         String result = SecretRedactor.redact(text, apiKey);
-        Matcher matcher = SECRET_LINE.matcher(result);
-        StringBuffer buffer = new StringBuffer();
-        while (matcher.find()) {
-            matcher.appendReplacement(buffer, Matcher.quoteReplacement(matcher.group(1) + "\"***\""));
-        }
-        matcher.appendTail(buffer);
-        return buffer.toString();
+        return SecretRedactor.redactSensitivePatterns(result);
     }
 }

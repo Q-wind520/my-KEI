@@ -340,4 +340,79 @@ class SettingsToolsTest {
         assertEquals(1, second.get("total").getAsInt());
         assertEquals(1, second.getAsJsonArray("configs").size());
     }
+
+    @Test
+    void configListHonorsRuntimeLimitAndEntryOffset(@TempDir Path dir) throws Exception {
+        Fixture f = fixture(dir);
+        JsonArray many = new JsonArray();
+        JsonObject cfg = new JsonObject();
+        cfg.addProperty("mod", "big");
+        cfg.addProperty("type", "client");
+        cfg.addProperty("file", "big-client.toml");
+        JsonArray entries = new JsonArray();
+        for (int j = 0; j < 80; j++) {
+            JsonObject e = new JsonObject();
+            e.addProperty("path", "some.really.long.configuration.path.number." + j);
+            e.addProperty("value", "some-long-config-value-" + j);
+            e.addProperty("sensitive", false);
+            entries.add(e);
+        }
+        cfg.add("entries", entries);
+        many.add(cfg);
+        ForgeConfigAccess big = new ForgeConfigAccess() {
+            @Override public JsonArray list() { return many; }
+            @Override public JsonObject describe(String mod, String type, String path) { return new JsonObject(); }
+            @Override public JsonObject setValue(String mod, String type, String path, JsonElement value) { return new JsonObject(); }
+            @Override public JsonObject restoreValue(String mod, String type, String path, JsonElement oldValue) { return new JsonObject(); }
+            @Override public java.nio.file.Path fileOf(String mod, String type) { return null; }
+        };
+        ConfigListTool tool = new ConfigListTool(big);
+        ToolResult result = tool.execute(new JsonObject(),
+                new ToolContext(() -> false, new ActionController(), 1200));
+        assertTrue(result.ok(), result.error());
+        assertTrue(result.toJson().length() <= 1200, "length=" + result.toJson().length());
+        JsonObject data = JsonParser.parseString(result.toJson()).getAsJsonObject().getAsJsonObject("data");
+        JsonObject config = data.getAsJsonArray("configs").get(0).getAsJsonObject();
+        assertTrue(config.get("entriesTruncated").getAsBoolean());
+        assertTrue(config.has("nextEntriesOffset"));
+        JsonObject args = new JsonObject();
+        args.addProperty("entriesOffset", config.get("nextEntriesOffset").getAsInt());
+        JsonObject pagedData = tool.execute(args).data().getAsJsonObject();
+        JsonObject pagedConfig = pagedData.getAsJsonArray("configs").get(0).getAsJsonObject();
+        assertEquals(config.get("nextEntriesOffset").getAsInt(), pagedConfig.get("entriesOffset").getAsInt());
+        assertTrue(pagedConfig.getAsJsonArray("entries").size() > 0);
+    }
+
+    @Test
+    void previewAndExecuteNormalizeWhitespaceArguments(@TempDir Path dir) throws Exception {
+        Fixture f = fixture(dir);
+        SettingsSetTool set = new SettingsSetTool(f.manager);
+        JsonObject setArgs = new JsonObject();
+        setArgs.addProperty("key", "  renderDistance  ");
+        setArgs.add("value", new JsonPrimitive(20));
+        assertTrue(set.preview(setArgs).contains("renderDistance"), set.preview(setArgs));
+        assertTrue(set.execute(setArgs, ToolContext.none()).ok());
+
+        ConfigWriteTool write = new ConfigWriteTool(f.manager, f.raw);
+        JsonObject forgeArgs = new JsonObject();
+        forgeArgs.addProperty("mode", " forge ");
+        forgeArgs.addProperty("mod", " m ");
+        forgeArgs.addProperty("type", " client ");
+        forgeArgs.addProperty("path", " test.key ");
+        forgeArgs.add("value", new JsonPrimitive("new"));
+        String forgePreview = write.preview(forgeArgs);
+        assertTrue(forgePreview.contains("test.key"), forgePreview);
+        assertFalse(forgePreview.startsWith("Invalid"), forgePreview);
+        assertTrue(write.execute(forgeArgs, ToolContext.none()).ok());
+
+        Files.writeString(f.configDir.resolve("a.json"), "{\"a\":1}");
+        JsonObject rawArgs = new JsonObject();
+        rawArgs.addProperty("mode", " raw ");
+        rawArgs.addProperty("file", " a.json ");
+        rawArgs.addProperty("content", "{\"a\":2}");
+        String rawPreview = write.preview(rawArgs);
+        assertTrue(rawPreview.contains("+ "), rawPreview);
+        assertTrue(write.execute(rawArgs, ToolContext.none()).ok());
+        assertTrue(Files.readString(f.configDir.resolve("a.json")).contains("2"));
+    }
 }

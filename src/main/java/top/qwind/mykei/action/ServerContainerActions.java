@@ -70,16 +70,22 @@ public final class ServerContainerActions implements ContainerActions {
                 throw new IllegalStateException("No room in player inventory");
             }
             ItemStack taken = container.removeItem(containerSlot, toMove);
+            int moved = taken == null || taken.isEmpty() ? 0 : Math.min(taken.getCount(), toMove);
+            if (moved <= 0) {
+                throw new IllegalStateException("Container returned no items");
+            }
+            ItemStack takenCopy = taken.copy();
+            takenCopy.setCount(moved);
             if (target.isEmpty()) {
-                PlayerInventoryAccess.set(inventory, playerSlot, PlayerInventoryAccess.withCount(taken, toMove));
+                PlayerInventoryAccess.set(inventory, playerSlot, takenCopy.copy());
             } else {
-                target.grow(toMove);
+                target.grow(moved);
             }
             container.setChanged();
             player.inventoryMenu.broadcastChanges();
             JsonObject out = new JsonObject();
-            out.addProperty("moved", toMove);
-            out.add("item", PlayerInventoryAccess.summary(taken));
+            out.addProperty("moved", moved);
+            out.add("item", PlayerInventoryAccess.summary(takenCopy));
             out.addProperty("containerSlot", containerSlot);
             out.addProperty("playerSlot", playerSlot);
             return out;

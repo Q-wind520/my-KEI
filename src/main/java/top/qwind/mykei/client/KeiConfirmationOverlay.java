@@ -25,12 +25,16 @@ public final class KeiConfirmationOverlay {
 
     public static boolean isShowingOverlay() {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft == null || minecraft.screen == null || minecraft.screen instanceof KeiScreen
-                || minecraft.screen instanceof KeiSettingsScreen) {
+        if (minecraft == null) {
             return false;
         }
         KeiChatController controller = KeiService.controllerIfCreated();
-        return controller != null && controller.pendingConfirmation() != null;
+        return isOverlayEligible(minecraft.screen)
+                && controller != null && controller.pendingConfirmation() != null;
+    }
+
+    public static boolean isOverlayEligible(Object screen) {
+        return screen != null && !(screen instanceof KeiScreen);
     }
 
     public static void onScreenRenderPost(ScreenEvent.Render.Post event) {

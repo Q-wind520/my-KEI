@@ -20,7 +20,7 @@ public final class KeiClientEvents {
     private static boolean openRequested;
     private static Screen lastScreen;
     private static volatile long lastToolActivityNanos;
-    private static final long FALLBACK_INTENT_WINDOW_NANOS = 5_000_000_000L;
+    private static final long FALLBACK_INTENT_WINDOW_NANOS = 2_000_000_000L;
 
     private KeiClientEvents() {
     }
@@ -172,32 +172,12 @@ public final class KeiClientEvents {
             boolean previousKei = previous instanceof KeiScreen || previous instanceof KeiSettingsScreen;
             boolean currentKei = current instanceof KeiScreen || current instanceof KeiSettingsScreen;
             boolean running = controller != null && controller.isRunning();
-            if (!fallback.isActive() && previousKei && current != null && !currentKei
-                    && recentToolActivity()) {
-                fallback.begin(true, current);
-            }
-            if (fallback.isActive()) {
-                if (currentKei) {
-                    fallback.close();
-                } else if (current == null) {
-                    if (running) {
-                        fallback.requestReopen();
-                    } else if (fallback.wantsReopen() && fallback.canReopenKei()) {
-                        fallback.close();
-                        minecraft.setScreen(new KeiScreen());
-                        lastScreen = minecraft.screen;
-                    } else {
-                        fallback.close();
-                    }
-                } else if (fallback.isUnexpectedScreen(current)) {
-                    if (running) {
-                        fallback.expectScreen(current);
-                    } else {
-                        fallback.reset();
-                    }
-                } else if (!running) {
-                    fallback.requestReopen();
-                }
+            ActionController actionController = KeiService.actionController();
+            boolean actionActive = actionController != null && actionController.isActive();
+            if (fallback.onTick(previousKei, current, currentKei, running, recentToolActivity(), actionActive)
+                    == FallbackSession.TickAction.REOPEN_KEI) {
+                minecraft.setScreen(new KeiScreen());
+                lastScreen = minecraft.screen;
             }
         }
         if (controller != null && controller.pendingConfirmation() != null) {

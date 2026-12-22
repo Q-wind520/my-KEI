@@ -17,6 +17,10 @@ public final class ServerEntityActions implements EntityActions {
             Entity target = requireTarget(ctx, entityId);
             ServerActionSupport.requireEntityReachAndSight(ctx, target);
             InteractionResult result = ctx.player().interactOn(target, effectiveHand);
+            if (ActionEventGuard.wasDeniedRecently("entity.interact", ActionEventGuard.entityKey(entityId),
+                    java.util.concurrent.TimeUnit.SECONDS.toNanos(5))) {
+                throw new IllegalStateException("Entity interaction was blocked");
+            }
             if (result != null && result.consumesAction()) {
                 ctx.player().swing(effectiveHand);
             }
@@ -44,6 +48,10 @@ public final class ServerEntityActions implements EntityActions {
             String name = target.getName().getString();
             String type = typeId(target);
             ctx.player().attack(target);
+            if (ActionEventGuard.wasDeniedRecently("entity.attack", ActionEventGuard.entityKey(entityId),
+                    java.util.concurrent.TimeUnit.SECONDS.toNanos(5))) {
+                throw new IllegalStateException("Entity attack was blocked");
+            }
             ctx.player().swing(effectiveHand);
             ctx.player().resetAttackStrengthTicker();
             JsonObject out = new JsonObject();

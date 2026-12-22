@@ -851,13 +851,15 @@ public final class KeiScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (controller != null && controller.pendingConfirmation() != null) {
-            controller.resolveConfirmation(ConfirmationResult.DENY);
-        }
+        boolean pending = controller != null && controller.pendingConfirmation() != null;
         top.qwind.mykei.action.ActionController actions = KeiService.actionController();
-        if (actions != null && actions.isActive()) {
+        if (pending || (actions != null && actions.isActive())) {
             KeiService.stopActive();
-            actions.cancel();
+            if (pending) {
+                controller.resolveConfirmation(ConfirmationResult.DENY);
+            } else if (actions != null) {
+                actions.cancel();
+            }
         }
         super.onClose();
     }

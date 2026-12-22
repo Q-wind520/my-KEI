@@ -1,6 +1,7 @@
 package top.qwind.mykei.tool.game;
 
 import com.google.gson.JsonObject;
+import com.mojang.brigadier.ParseResults;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
@@ -20,13 +21,20 @@ public final class CommandService implements CommandExecutor {
         ServerPlayer player = IntegratedServerBridge.requireLocalPlayer(server);
         CollectorSource collector = new CollectorSource();
         CommandSourceStack stack = player.createCommandSourceStack().withSource(collector).withPermission(4);
+        boolean parsed;
+        try {
+            ParseResults<?> parseResults = server.getCommands().getDispatcher().parse(command, stack);
+            parsed = parseResults.getExceptions().isEmpty();
+        } catch (RuntimeException e) {
+            parsed = false;
+        }
         int result = server.getCommands().performPrefixedCommand(stack, command);
         JsonObject out = new JsonObject();
         out.addProperty("command", command);
         out.addProperty("result", result);
         out.addProperty("output", collector.output());
         out.addProperty("truncated", collector.truncated());
-        out.addProperty("success", result > 0);
+        out.addProperty("success", parsed);
         return out;
     }
 

@@ -53,18 +53,71 @@ class FallbackSessionTest {
     }
 
     @Test
-    void reopenRequestRespectsStateAndClears() {
+    void linkTransitionWithoutToolActivityDoesNotBeginFallback() {
         FallbackSession session = new FallbackSession();
-        session.requestReopen();
-        assertFalse(session.wantsReopen());
-        session.begin(true);
-        session.requestReopen();
-        assertTrue(session.wantsReopen());
-        session.clearReopen();
-        assertFalse(session.wantsReopen());
-        session.reset();
+        Object other = new Object();
+        assertEquals(FallbackSession.TickAction.NONE,
+                session.onTick(true, other, false, false, false, false));
         assertFalse(session.isActive());
-        assertFalse(session.wantsReopen());
+    }
+
+    @Test
+    void manualUnexpectedScreenDuringTurnResetsWithoutReopen() {
+        FallbackSession session = new FallbackSession();
+        Object chest = new Object();
+        Object other = new Object();
+        session.begin(true, chest);
+        assertEquals(FallbackSession.TickAction.NONE,
+                session.onTick(false, other, false, true, false, false));
+        assertFalse(session.isActive());
+    }
+
+    @Test
+    void toolDrivenUnexpectedScreenCanBeAdopted() {
+        FallbackSession session = new FallbackSession();
+        Object chest = new Object();
+        Object crafting = new Object();
+        session.begin(true, chest);
+        assertEquals(FallbackSession.TickAction.NONE,
+                session.onTick(false, crafting, false, true, true, false));
+        assertTrue(session.isActive());
+        assertFalse(session.isUnexpectedScreen(crafting));
+    }
+
+    @Test
+    void fastCloseAfterTurnFinishesReopensKei() {
+        FallbackSession session = new FallbackSession();
+        Object chest = new Object();
+        session.begin(true, chest);
+        assertEquals(FallbackSession.TickAction.REOPEN_KEI,
+                session.onTick(false, null, false, false, false, false));
+        assertFalse(session.isActive());
+    }
+
+    @Test
+    void closeWhileTurnRunningWaitsThenReopens() {
+        FallbackSession session = new FallbackSession();
+        Object chest = new Object();
+        session.begin(true, chest);
+        assertEquals(FallbackSession.TickAction.NONE,
+                session.onTick(false, null, false, true, false, false));
+        assertTrue(session.isActive());
+        assertEquals(FallbackSession.TickAction.REOPEN_KEI,
+                session.onTick(false, null, false, false, false, false));
+        assertFalse(session.isActive());
+    }
+
+    @Test
+    void manualNavigationAfterTurnEndResets() {
+        FallbackSession session = new FallbackSession();
+        Object chest = new Object();
+        Object pause = new Object();
+        session.begin(true, chest);
+        assertEquals(FallbackSession.TickAction.NONE,
+                session.onTick(false, pause, false, false, false, false));
+        assertFalse(session.isActive());
+        assertEquals(FallbackSession.TickAction.NONE,
+                session.onTick(false, null, false, false, false, false));
     }
 
     @Test

@@ -68,6 +68,7 @@ public final class ConfigWriteTool implements KeiTool {
     @Override
     public String preview(JsonObject args) {
         String mode = stringArg(args, "mode");
+        mode = mode == null ? null : mode.trim();
         if ("forge".equals(mode)) {
             String mod = stringArg(args, "mod");
             String path = stringArg(args, "path");
@@ -76,7 +77,8 @@ public final class ConfigWriteTool implements KeiTool {
                 return "Invalid config.write: missing mod, path or value";
             }
             try {
-                String preview = manager.previewModConfig(mod, stringArgOrEmpty(args, "type"), path, value);
+                String preview = manager.previewModConfig(mod.trim(), stringArgOrEmpty(args, "type").trim(),
+                        path.trim(), value);
                 return preview.length() > 500 ? preview.substring(0, 500) : preview;
             } catch (RuntimeException e) {
                 return "Invalid config.write: " + e.getMessage();
@@ -88,7 +90,7 @@ public final class ConfigWriteTool implements KeiTool {
             if (file == null || file.isBlank() || content == null) {
                 return "Invalid config.write: missing file or content";
             }
-            return raw.previewWrite(file, content);
+            return raw.previewWrite(file.trim(), content);
         }
         return "Invalid config.write: unknown or missing mode";
     }
@@ -105,6 +107,7 @@ public final class ConfigWriteTool implements KeiTool {
             if (mode == null || mode.isBlank()) {
                 throw new IllegalArgumentException("Missing required argument: mode");
             }
+            mode = mode.trim();
             if (ctx != null && ctx.cancelled()) {
                 return ToolResult.error("Cancelled");
             }
@@ -117,8 +120,8 @@ public final class ConfigWriteTool implements KeiTool {
                 if (args == null || !args.has("value")) {
                     throw new IllegalArgumentException("Missing required argument: value (forge mode)");
                 }
-                return ToolResult.ok(manager.setModConfig(mod.trim(), stringArgOrEmpty(args, "type"), path.trim(),
-                        args.get("value")));
+                return ToolResult.ok(manager.setModConfig(mod.trim(), stringArgOrEmpty(args, "type").trim(),
+                        path.trim(), args.get("value")));
             }
             if ("raw".equals(mode)) {
                 String file = stringArg(args, "file");

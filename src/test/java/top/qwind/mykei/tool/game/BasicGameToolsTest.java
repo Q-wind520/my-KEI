@@ -4,8 +4,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
+import org.junit.jupiter.api.io.TempDir;
+import top.qwind.mykei.tool.ConfirmationResult;
+import top.qwind.mykei.tool.PermissionLevel;
+import top.qwind.mykei.tool.ToolRegistry;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -183,5 +189,42 @@ class BasicGameToolsTest {
         keyArgs.addProperty("key", "key.150");
         ToolResult keyed = tool.execute(keyArgs);
         assertEquals(1, keyed.data().getAsJsonObject().get("catalogTotal").getAsInt());
+    }
+
+    @Test
+    void settingsGetBoundsLargeKeybindsAndHonorsRuntimeResultLimit(@TempDir Path dir) throws Exception {
+        FakeQueries q = queries();
+        JsonObject settings = new JsonObject();
+        settings.addProperty("language", "zh_cn");
+        JsonObject options = new JsonObject();
+        JsonArray catalog = new JsonArray();
+        for (int i = 0; i < 400; i++) {
+            String key = "key.test.mod" + i;
+            options.addProperty(key, "key.keyboard." + i);
+            JsonObject entry = new JsonObject();
+            entry.addProperty("key", key);
+            entry.addProperty("category", "controls");
+            entry.addProperty("type", "KEYBIND");
+            entry.addProperty("apply", "live");
+            entry.addProperty("description", "A long description for modded key binding number " + i);
+            catalog.add(entry);
+        }
+        settings.add("options", options);
+        settings.add("catalog", catalog);
+        q.values.put("settings", settings);
+        ToolRegistry registry = new ToolRegistry(dir,
+                (name, args, summary) -> CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE), 1500);
+        registry.register(new SettingsGetTool(q));
+        ToolResult result = registry.execute("settings.get", new JsonObject(), PermissionLevel.OBSERVE);
+        assertTrue(result.ok(), result.error());
+        assertFalse(result.truncated(), result.toJson());
+        assertTrue(result.toJson().length() <= 1500, "length=" + result.toJson().length());
+        JsonObject data = JsonParser.parseString(result.toJson()).getAsJsonObject().getAsJsonObject("data");
+        assertEquals(400, data.get("optionsTotal").getAsInt());
+        assertEquals(400, data.get("catalogTotal").getAsInt());
+        assertTrue(data.getAsJsonObject("options").size() > 0);
+        JsonArray catalogPage = data.getAsJsonArray("catalog");
+        assertTrue(catalogPage.size() > 0);
+        assertTrue(data.has("nextOptionsOffset") || data.has("nextOffset"));
     }
 }

@@ -3,7 +3,9 @@ package top.qwind.mykei.client;
 import com.google.gson.JsonObject;
 import java.lang.reflect.Field;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.client.Minecraft;
@@ -24,11 +26,24 @@ public final class InputSimulator implements InputActions {
 
     private static final AtomicReference<PendingRelease> PENDING_RELEASE = new AtomicReference<>();
     private final InputSimulationState state = new InputSimulationState();
+    private final Map<Integer, double[]> buttonPositions = new ConcurrentHashMap<>();
+    private volatile Screen lastExternalScreen;
+    private volatile double lastMouseX;
+    private volatile double lastMouseY;
+
+    private void rememberScreen(Screen screen) {
+        if (screen != null && !(screen instanceof KeiScreen) && !(screen instanceof KeiSettingsScreen)) {
+            lastExternalScreen = screen;
+        }
+    }
 
     @Override
     public JsonObject mouseMove(int x, int y) throws Exception {
         return KeiThreads.callClient(() -> {
             Screen screen = requireExternalScreen();
+            rememberScreen(screen);
+            lastMouseX = x;
+            lastMouseY = y;
             screen.mouseMoved(x, y);
             return result(screen, "move", x, y);
         });
@@ -38,8 +53,12 @@ public final class InputSimulator implements InputActions {
     public JsonObject click(int x, int y, String button) throws Exception {
         int buttonId = buttonId(button);
         CompletableFuture<JsonObject> future = new CompletableFuture<>();
+        AtomicReference<PendingRelease> created = new AtomicReference<>();
         boolean down = KeiThreads.callClient(() -> {
             Screen screen = requireExternalScreen();
+            rememberScreen(screen);
+            lastMouseX = x;
+            lastMouseY = y;
             screen.mouseMoved(x, y);
             updateHoveredSlot(screen, x, y);
             if (screen instanceof AbstractContainerScreen<?> containerScreen && buttonId >= 0 && buttonId <= 2) {
@@ -61,7 +80,9 @@ public final class InputSimulator implements InputActions {
             }
             boolean pressed = screen.mouseClicked(x, y, buttonId);
             state.pressButton(buttonId);
+            buttonPositions.put(buttonId, new double[]{x, y});
             PendingRelease pending = new PendingRelease(x, y, buttonId, screen, future, state);
+            created.set(pending);
             PENDING_RELEASE.set(pending);
             future.whenComplete((value, error) -> {
                 if (future.isCancelled()) {
@@ -74,13 +95,14 @@ public final class InputSimulator implements InputActions {
         try {
             return future.get(2, TimeUnit.SECONDS);
         } catch (Exception e) {
-            PENDING_RELEASE.set(null);
+            PendingRelease pending = created.get();
+            PENDING_RELEASE.compareAndSet(pending, null);
             state.releaseButton(buttonId);
             try {
                 KeiThreads.callClient(() -> {
-                    Screen screen = Minecraft.getInstance() == null ? null : Minecraft.getInstance().screen;
-                    if (screen != null && !(screen instanceof KeiScreen) && !(screen instanceof KeiSettingsScreen)) {
-                        screen.mouseReleased(x, y, buttonId);
+                    Screen target = pending != null ? pending.screen() : null;
+                    if (target != null && !(target instanceof KeiScreen) && !(target instanceof KeiSettingsScreen)) {
+                        target.mouseReleased(x, y, buttonId);
                     }
                     return null;
                 });
@@ -92,17 +114,11 @@ public final class InputSimulator implements InputActions {
 
     public static void tickPendingRelease() {
         PendingRelease pending = PENDING_RELEASE.getAndSet(null);
-        if (pending == null) {
-            return;
-        }
-        if (pending.future().isDone()) {
+        if (pending == null || pending.future().isDone()) {
             return;
         }
         try {
-            Minecraft minecraft = Minecraft.getInstance();
-            Screen current = minecraft == null ? null : minecraft.screen;
-            Screen target = current != null && !(current instanceof KeiScreen) && !(current instanceof KeiSettingsScreen)
-                    ? current : pending.screen();
+            Screen target = pending.screen();
             boolean up = target != null && target.mouseReleased(pending.x(), pending.y(), pending.button());
             JsonObject out = result(target, "click", (int) pending.x(), (int) pending.y());
             String buttonName = pending.button() == 0 ? "left" : pending.button() == 1 ? "right" : "middle";
@@ -120,13 +136,24 @@ public final class InputSimulator implements InputActions {
 
     public static void clearPendingRelease() {
         PendingRelease pending = PENDING_RELEASE.getAndSet(null);
-        if (pending != null) {
-            if (pending.state() != null) {
-                pending.state().releaseButton(pending.button());
-            }
-            if (!pending.future().isDone()) {
-                pending.future().completeExceptionally(new IllegalStateException("Cancelled"));
-            }
+        if (pending == null) {
+            return;
+        }
+        if (pending.state() != null) {
+            pending.state().releaseButton(pending.button());
+        }
+        if (!pending.future().isDone()) {
+            pending.future().completeExceptionally(new IllegalStateException("Cancelled"));
+        }
+        try {
+            KeiThreads.callClient(() -> {
+                Screen target = pending.screen();
+                if (target != null && !(target instanceof KeiScreen) && !(target instanceof KeiSettingsScreen)) {
+                    target.mouseReleased(pending.x(), pending.y(), pending.button());
+                }
+                return null;
+            });
+        } catch (Exception ignored) {
         }
     }
 
@@ -139,6 +166,7 @@ public final class InputSimulator implements InputActions {
         }
         return KeiThreads.callClient(() -> {
             Screen screen = requireExternalScreen();
+            rememberScreen(screen);
             if (mode.equals("tap") || mode.equals("press")) {
                 screen.keyPressed(keyCode, 0, modifiers);
                 state.pressKey(keyCode);
@@ -161,6 +189,7 @@ public final class InputSimulator implements InputActions {
     public JsonObject scroll(int x, int y, double delta) throws Exception {
         return KeiThreads.callClient(() -> {
             Screen screen = requireExternalScreen();
+            rememberScreen(screen);
             screen.mouseScrolled(x, y, delta);
             JsonObject out = result(screen, "scroll", x, y);
             out.addProperty("delta", delta);
@@ -172,6 +201,7 @@ public final class InputSimulator implements InputActions {
     public JsonObject typeText(String text) throws Exception {
         return KeiThreads.callClient(() -> {
             Screen screen = requireExternalScreen();
+            rememberScreen(screen);
             int typed = 0;
             for (int i = 0; i < text.length(); i++) {
                 char c = text.charAt(i);
@@ -194,28 +224,36 @@ public final class InputSimulator implements InputActions {
             KeiThreads.callClient(() -> {
                 InputSimulationState.Released released = state.releaseAllState();
                 if (released.keys().isEmpty() && released.buttons().isEmpty()) {
+                    buttonPositions.clear();
                     return null;
                 }
                 Minecraft minecraft = Minecraft.getInstance();
-                Screen screen = minecraft == null ? null : minecraft.screen;
-                if (screen != null && !(screen instanceof KeiScreen) && !(screen instanceof KeiSettingsScreen)) {
+                Screen current = minecraft == null ? null : minecraft.screen;
+                Screen target = current != null && !(current instanceof KeiScreen)
+                        && !(current instanceof KeiSettingsScreen) ? current : lastExternalScreen;
+                if (target != null && !(target instanceof KeiScreen) && !(target instanceof KeiSettingsScreen)) {
                     for (int key : released.keys()) {
                         try {
-                            screen.keyReleased(key, 0, 0);
+                            target.keyReleased(key, 0, 0);
                         } catch (RuntimeException ignored) {
                         }
                     }
                     for (int button : released.buttons()) {
+                        double[] pos = buttonPositions.get(button);
+                        double x = pos != null ? pos[0] : lastMouseX;
+                        double y = pos != null ? pos[1] : lastMouseY;
                         try {
-                            screen.mouseReleased(0, 0, button);
+                            target.mouseReleased(x, y, button);
                         } catch (RuntimeException ignored) {
                         }
                     }
                 }
+                buttonPositions.clear();
                 return null;
             });
         } catch (Exception e) {
             state.releaseAll();
+            buttonPositions.clear();
         }
     }
 

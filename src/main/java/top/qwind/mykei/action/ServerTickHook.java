@@ -1,6 +1,8 @@
 package top.qwind.mykei.action;
 
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -24,6 +26,41 @@ public final class ServerTickHook {
     public static void onBlockBreak(BlockEvent.BreakEvent event) {
         if (event.isCanceled()) {
             BlockBreakGuard.recordDenied(event.getPos());
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (event.isCanceled()) {
+            ActionEventGuard.recordDenied("block.use", ActionEventGuard.blockKey(event.getPos()));
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
+        if (event.isCanceled()) {
+            ActionEventGuard.recordDenied("block.mine", ActionEventGuard.blockKey(event.getPos()));
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
+        if (event.isCanceled() && event.getTarget() != null) {
+            ActionEventGuard.recordDenied("entity.interact", ActionEventGuard.entityKey(event.getTarget().getId()));
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void onEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
+        if (event.isCanceled() && event.getTarget() != null) {
+            ActionEventGuard.recordDenied("entity.interact", ActionEventGuard.entityKey(event.getTarget().getId()));
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void onAttackEntity(AttackEntityEvent event) {
+        if (event.isCanceled() && event.getTarget() != null) {
+            ActionEventGuard.recordDenied("entity.attack", ActionEventGuard.entityKey(event.getTarget().getId()));
         }
     }
 

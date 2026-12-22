@@ -25,12 +25,15 @@ public final class KeiActionHud {
         }
         Minecraft minecraft = Minecraft.getInstance();
         Font font = minecraft.font;
-        String text = I18n.get("kei.action.hud", active.preview() == null ? "" : active.preview());
+        String full = I18n.get("kei.action.hud", active.preview() == null ? "" : active.preview());
         int maxWidth = Math.max(80, width - 24);
-        while (text.length() > 4 && KeiAppearance.textWidth(font, text) > maxWidth) {
+        String text = full;
+        boolean truncated = false;
+        while (text.length() > 4 && KeiAppearance.textWidth(font, text + "...") > maxWidth) {
             text = text.substring(0, text.length() - 1);
+            truncated = true;
         }
-        if (text.length() < active.preview().length()) {
+        if (truncated) {
             text = text + "...";
         }
         int textW = KeiAppearance.textWidth(font, text);
@@ -39,6 +42,6 @@ public final class KeiActionHud {
         int h = Math.max(14, KeiAppearance.lineHeight() + 4);
         graphics.fill(x, y, x + textW + 12, y + h, 0xC0100D12);
         graphics.fill(x, y, x + textW + 12, y + 1, KeiAppearance.accent());
-        graphics.drawString(font, KeiAppearance.literal(text), x + 6, y + 3, 0xFFF8ECEE);
+        KeiAppearance.draw(graphics, font, text, x + 6, y + 2, 0xFFF8ECEE, true);
     }
 }

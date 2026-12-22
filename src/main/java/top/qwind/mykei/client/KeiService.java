@@ -130,6 +130,7 @@ public final class KeiService {
         if (actionGate != null) {
             actionGate.controller().cancel();
         }
+        InputSimulator.clearPendingRelease();
         if (inputSimulator != null) {
             inputSimulator.releaseAll();
         }

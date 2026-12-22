@@ -130,4 +130,14 @@ class BlockToolsTest {
         assertFalse(result.ok());
         assertTrue(result.error().toLowerCase().contains("cancel"));
     }
+
+    @Test
+    void itemUseAbortedDataReturnsError() throws Exception {
+        FakeActions actions = new FakeActions();
+        actions.result = args("{\"aborted\":true,\"reason\":\"Player is no longer able to continue\"}");
+        ItemUseTool tool = new ItemUseTool(actions);
+        ToolResult result = tool.execute(args("{\"holdTicks\":20}"), ToolContext.none());
+        assertFalse(result.ok());
+        assertTrue(result.error().contains("no longer able"));
+    }
 }

@@ -141,6 +141,12 @@ public final class ToolRegistry {
                     result = runTool(tool, safeArgs, preview, cancel);
                 }
             }
+            if (result.error() != null) {
+                String redactedError = redactText(result.error());
+                if (!redactedError.equals(result.error())) {
+                    result = ToolResult.error(redactedError);
+                }
+            }
             if (!result.truncated() && result.toJson().length() > maxResultChars) {
                 result = result.truncatedCopy(maxResultChars);
             }
@@ -195,13 +201,17 @@ public final class ToolRegistry {
         if (raw == null) {
             raw = "";
         }
+        String redacted = redactText(raw);
+        return redacted.length() > 500 ? redacted.substring(0, 500) : redacted;
+    }
+
+    private String redactText(String raw) {
         List<String> currentSecrets = new ArrayList<>(secrets);
         String live = liveSecret.get();
         if (live != null && !live.isEmpty() && !currentSecrets.contains(live)) {
             currentSecrets.add(live);
         }
-        String redacted = SecretRedactor.redactAll(raw, currentSecrets);
-        return redacted.length() > 500 ? redacted.substring(0, 500) : redacted;
+        return SecretRedactor.redactAll(raw, currentSecrets);
     }
 
     private ConfirmationResult askConfirmation(KeiTool tool, JsonObject args, String summary, boolean allowSession) {
@@ -242,7 +252,7 @@ public final class ToolRegistry {
                 effectiveCancel = () -> cancel.getAsBoolean() || actions.isCancelled();
             }
             try {
-                ToolResult result = tool.execute(args, new ToolContext(effectiveCancel, actions));
+                ToolResult result = tool.execute(args, new ToolContext(effectiveCancel, actions, maxResultChars));
                 return result == null ? ToolResult.error("Tool returned no result: " + tool.name()) : result;
             } finally {
                 if (token != null) {

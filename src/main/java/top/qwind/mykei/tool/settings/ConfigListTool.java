@@ -14,7 +14,6 @@ import top.qwind.mykei.tool.ToolSupport;
 
 public final class ConfigListTool implements KeiTool {
     private static final Gson GSON = new Gson();
-    private static final int DATA_BUDGET = 7400;
 
     private final ForgeConfigAccess forge;
 
@@ -30,7 +29,8 @@ public final class ConfigListTool implements KeiTool {
     @Override
     public String description() {
         return "List loaded Forge mod configs and their values (sensitive keys redacted). Supports mod/type "
-                + "filters and offset/limit paging; results stay valid JSON under the default result limit.";
+                + "filters, config and entry offset/limit paging; results stay valid JSON under the result limit. "
+                + "Use config.read for a full raw file.";
     }
 
     @Override
@@ -53,6 +53,10 @@ public final class ConfigListTool implements KeiTool {
         limit.addProperty("type", "integer");
         limit.addProperty("description", "Maximum configs per page (default 10, max 20)");
         properties.add("limit", limit);
+        JsonObject entriesOffset = new JsonObject();
+        entriesOffset.addProperty("type", "integer");
+        entriesOffset.addProperty("description", "Entry start offset inside each config (default 0)");
+        properties.add("entriesOffset", entriesOffset);
         schema.add("properties", properties);
         return schema;
     }
@@ -64,11 +68,19 @@ public final class ConfigListTool implements KeiTool {
 
     @Override
     public ToolResult execute(JsonObject args) {
+        return execute(args, ToolContext.none());
+    }
+
+    @Override
+    public ToolResult execute(JsonObject args, ToolContext ctx) {
         try {
             String mod = optionalString(args, "mod");
             String type = optionalString(args, "type");
             int offset = Math.max(0, optionalInt(args, "offset", 0));
             int limit = Math.max(1, Math.min(20, optionalInt(args, "limit", 10)));
+            int entriesOffset = Math.max(0, optionalInt(args, "entriesOffset", 0));
+            int maxChars = ctx == null ? ToolContext.DEFAULT_MAX_RESULT_CHARS : ctx.maxResultChars();
+            int budget = Math.max(96, maxChars - 160);
             JsonArray all = forge.list();
             List<JsonObject> filtered = new ArrayList<>();
             if (all != null) {
@@ -103,30 +115,46 @@ public final class ConfigListTool implements KeiTool {
                             ? candidate.getAsJsonArray("entries") : new JsonArray();
                     candidate.add("entries", new JsonArray());
                     page.add(candidate);
-                    if (serializedSize(data, index + 1) > DATA_BUDGET) {
+                    if (serializedSize(data, index + 1) > budget) {
                         page.remove(page.size() - 1);
                         break;
                     }
                     JsonArray kept = new JsonArray();
                     candidate.add("entries", kept);
-                    boolean trimmed = false;
-                    for (int i = 0; i < entries.size(); i++) {
+                    int start = Math.min(entriesOffset, entries.size());
+                    int i = start;
+                    while (i < entries.size()) {
                         kept.add(entries.get(i));
-                        if (serializedSize(data, index + 1) > DATA_BUDGET) {
+                        if (serializedSize(data, index + 1) + 220 > budget) {
                             kept.remove(kept.size() - 1);
-                            trimmed = true;
                             break;
                         }
+                        i++;
                     }
-                    if (trimmed || kept.size() < entries.size()) {
-                        candidate.addProperty("entriesTotal", entries.size());
+                    if (start > 0) {
+                        candidate.addProperty("entriesOffset", start);
+                    }
+                    candidate.addProperty("entriesTotal", entries.size());
+                    candidate.addProperty("entriesReturned", kept.size());
+                    if (start + kept.size() < entries.size()) {
+                        candidate.addProperty("entriesTruncated", true);
+                        candidate.addProperty("nextEntriesOffset", start + kept.size());
+                    }
+                    while (!kept.isEmpty() && serializedSize(data, index + 1) > budget) {
+                        kept.remove(kept.size() - 1);
                         candidate.addProperty("entriesReturned", kept.size());
-                        candidate.addProperty("entriesTruncated", true);
+                        if (start + kept.size() < entries.size()) {
+                            candidate.addProperty("entriesTruncated", true);
+                            candidate.addProperty("nextEntriesOffset", start + kept.size());
+                        } else {
+                            candidate.remove("entriesTruncated");
+                            candidate.remove("nextEntriesOffset");
+                        }
                     }
-                    if (serializedSize(data, index + 1) > DATA_BUDGET) {
-                        // Metadata oversized even without entries; keep a minimal marker rather than dropping it silently.
-                        candidate.addProperty("entriesTruncated", true);
-                        candidate.addProperty("entriesReturned", 0);
+                    if (serializedSize(data, index + 1) > budget) {
+                        // Metadata alone exceeded the budget; remove the candidate rather than produce invalid JSON.
+                        page.remove(page.size() - 1);
+                        break;
                     }
                     index++;
                 }
@@ -144,11 +172,6 @@ public final class ConfigListTool implements KeiTool {
         JsonObject copy = data.deepCopy();
         copy.addProperty("nextOffset", nextOffset);
         return GSON.toJson(copy).length();
-    }
-
-    @Override
-    public ToolResult execute(JsonObject args, ToolContext ctx) {
-        return execute(args);
     }
 
     private static String optionalString(JsonObject args, String key) {

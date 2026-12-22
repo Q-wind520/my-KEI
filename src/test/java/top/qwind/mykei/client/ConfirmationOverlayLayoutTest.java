@@ -55,4 +55,10 @@ class ConfirmationOverlayLayoutTest {
         assertFalse(rect.contains(9, 20));
         assertFalse(rect.contains(10, 61));
     }
+
+    @Test
+    void overlayIsEligibleForNonKeiOsScreensIncludingSettings() {
+        assertFalse(KeiConfirmationOverlay.isOverlayEligible(null));
+        assertTrue(KeiConfirmationOverlay.isOverlayEligible(new Object()));
+    }
 }
