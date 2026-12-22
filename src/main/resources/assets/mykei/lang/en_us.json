@@ -143,5 +143,18 @@
   "kei.settings.sponsor.github": "GitHub: Q-wind520/my-KEI",
   "kei.action.hud": "KEI is running: %s · Press Esc / /kei stop to stop",
   "kei.action.blocked": "Write actions require KEI OS to be visible",
-  "kei.action.cancelled": "Action cancelled"
+  "kei.action.cancelled": "Action cancelled",
+  "kei.settings.tab.permissions": "Permissions",
+  "kei.settings.permissions.title": "Access Level",
+  "kei.settings.permissions.observe": "Observe",
+  "kei.settings.permissions.play": "Play",
+  "kei.settings.permissions.operator": "Operator",
+  "kei.settings.permissions.observe.desc": "Read-only: inspect game data, items, quests, recipes and logs. Cannot change anything.",
+  "kei.settings.permissions.play.desc": "Observe plus normal player actions: direct block/entity/item interaction and input fallback.",
+  "kei.settings.permissions.operator.desc": "Play plus arbitrary server commands, Minecraft options and mod config read/write. Operator actions are confirmed every time.",
+  "kei.settings.permissions.warning": "Operator can run any command and modify any setting or config. Every write still requires your explicit confirmation; session approval is not available.",
+  "kei.settings.permissions.confirm_on": "Confirm mutating actions: ON",
+  "kei.settings.permissions.confirm_off": "Confirm mutating actions: OFF",
+  "kei.settings.permissions.saved": "Permissions updated and applied live.",
+  "kei.confirm.operator_warning": "Operator action: verify the command or change carefully."
 }

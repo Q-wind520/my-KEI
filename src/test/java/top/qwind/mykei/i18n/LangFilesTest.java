@@ -102,7 +102,14 @@ class LangFilesTest {
                 "kei.settings.provider.deepseek", "kei.settings.provider.openai",
                 "kei.settings.save", "kei.settings.saved",
                 "kei.settings.theme.title", "kei.settings.font.title", "kei.settings.font_size.title",
-                "kei.settings.about.name", "kei.settings.sponsor.kofi");
+                "kei.settings.about.name", "kei.settings.sponsor.kofi",
+                "kei.settings.tab.permissions", "kei.settings.permissions.title",
+                "kei.settings.permissions.observe", "kei.settings.permissions.play",
+                "kei.settings.permissions.operator", "kei.settings.permissions.observe.desc",
+                "kei.settings.permissions.play.desc", "kei.settings.permissions.operator.desc",
+                "kei.settings.permissions.warning", "kei.settings.permissions.confirm_on",
+                "kei.settings.permissions.confirm_off", "kei.settings.permissions.saved",
+                "kei.confirm.operator_warning", "kei.action.hud", "kei.action.blocked", "kei.action.cancelled");
         for (String key : required) {
             assertTrue(enKeys.contains(key), "en missing " + key);
             assertFalse(en.get(key).getAsString().isBlank(), "en blank " + key);

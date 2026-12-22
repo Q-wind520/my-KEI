@@ -91,8 +91,9 @@ public final class KeiSettingsScreen extends Screen {
         int contentW = Math.max(180, this.width - margin * 2);
 
         int tabGap = 4;
-        int tabW = Math.max(60, (contentW - tabGap * 2) / 3);
-        String[] tabKeys = {"kei.settings.tab.api", "kei.settings.tab.appearance", "kei.settings.tab.about"};
+        int tabW = Math.max(56, (contentW - tabGap * 3) / 4);
+        String[] tabKeys = {"kei.settings.tab.api", "kei.settings.tab.appearance",
+                "kei.settings.tab.permissions", "kei.settings.tab.about"};
         for (int i = 0; i < tabKeys.length; i++) {
             final int index = i;
             String label = (tab == i ? "● " : "○ ") + I18n.get(tabKeys[i]);
@@ -109,6 +110,8 @@ public final class KeiSettingsScreen extends Screen {
             initApiTab(margin, contentW);
         } else if (tab == 1) {
             initAppearanceTab(margin, contentW);
+        } else if (tab == 2) {
+            initPermissionTab(margin, contentW);
         } else {
             initAboutTab(margin, contentW);
         }
@@ -228,6 +231,23 @@ public final class KeiSettingsScreen extends Screen {
         }
     }
 
+    private void initPermissionTab(int margin, int contentW) {
+        String current = safePermission();
+        String[] levels = {"observe", "play", "operator"};
+        int buttonW = Math.min(170, Math.max(96, contentW / 3));
+        for (int i = 0; i < levels.length; i++) {
+            final String level = levels[i];
+            String label = (level.equals(current) ? "● " : "○ ") + I18n.get("kei.settings.permissions." + level);
+            this.addRenderableWidget(Button.builder(KeiAppearance.literal(label), b -> applyPermission(level))
+                    .bounds(margin, 72 + i * 26, buttonW, 18).build());
+        }
+        boolean confirm = safeConfirmWrites();
+        String confirmLabel = I18n.get(confirm ? "kei.settings.permissions.confirm_on"
+                : "kei.settings.permissions.confirm_off");
+        this.addRenderableWidget(Button.builder(KeiAppearance.literal(confirmLabel), b -> toggleConfirmWrites())
+                .bounds(margin, 196, Math.min(contentW, 320), 18).build());
+    }
+
     private void initAboutTab(int margin, int contentW) {
         int buttonW = Math.min(contentW, 260);
         int x = (this.width - buttonW) / 2;
@@ -240,7 +260,7 @@ public final class KeiSettingsScreen extends Screen {
     }
 
     private void switchTab(int newTab) {
-        tab = Math.max(0, Math.min(2, newTab));
+        tab = Math.max(0, Math.min(3, newTab));
         statusMessage = "";
         rebuildWidgets();
     }
@@ -274,6 +294,26 @@ public final class KeiSettingsScreen extends Screen {
             KeiConfig.updateApi(provider, url, key, model);
             draftKey = key;
             setStatus(I18n.get("kei.settings.saved"), false);
+        } catch (RuntimeException e) {
+            setStatus(I18n.get("kei.settings.error.save", safeMessage(e)), true);
+        }
+    }
+
+    private void applyPermission(String level) {
+        try {
+            KeiConfig.updatePermission(level);
+            setStatus(I18n.get("kei.settings.permissions.saved"), false);
+            rebuildWidgets();
+        } catch (RuntimeException e) {
+            setStatus(I18n.get("kei.settings.error.save", safeMessage(e)), true);
+        }
+    }
+
+    private void toggleConfirmWrites() {
+        try {
+            KeiConfig.updateConfirmWrites(!safeConfirmWrites());
+            setStatus(I18n.get("kei.settings.permissions.saved"), false);
+            rebuildWidgets();
         } catch (RuntimeException e) {
             setStatus(I18n.get("kei.settings.error.save", safeMessage(e)), true);
         }
@@ -345,6 +385,22 @@ public final class KeiSettingsScreen extends Screen {
         }
     }
 
+    private static String safePermission() {
+        try {
+            return KeiConfig.defaultPermission();
+        } catch (RuntimeException e) {
+            return KeiConfig.DEFAULT_PERMISSION;
+        }
+    }
+
+    private static boolean safeConfirmWrites() {
+        try {
+            return KeiConfig.confirmWrites();
+        } catch (RuntimeException e) {
+            return true;
+        }
+    }
+
     private static String safeMessage(Throwable t) {
         String message = t.getMessage();
         return message == null || message.isBlank() ? t.getClass().getSimpleName() : message;
@@ -392,6 +448,10 @@ public final class KeiSettingsScreen extends Screen {
         }
 
         if (tab == 2) {
+            renderPermissions(graphics, margin, contentW);
+        }
+
+        if (tab == 3) {
             drawAbout(graphics, margin, contentW);
         }
 
@@ -401,6 +461,26 @@ public final class KeiSettingsScreen extends Screen {
         }
 
         super.render(graphics, mouseX, mouseY, partialTick);
+    }
+
+    private void renderPermissions(GuiGraphics graphics, int margin, int contentW) {
+        drawLabel(graphics, "kei.settings.permissions.title", margin, 58, COLOR_MUTED);
+        int buttonW = Math.min(170, Math.max(96, contentW / 3));
+        int descX = margin + buttonW + 8;
+        int descW = Math.max(80, contentW - buttonW - 8);
+        String[] levels = {"observe", "play", "operator"};
+        for (int i = 0; i < levels.length; i++) {
+            int y = 72 + i * 26;
+            drawWrappedAt(graphics, I18n.get("kei.settings.permissions." + levels[i] + ".desc"),
+                    descX, y + 2, descW, 2, COLOR_TEXT);
+        }
+        int y = drawWrappedAt(graphics, I18n.get("kei.settings.permissions.warning"),
+                margin, 156, contentW, 2, COLOR_ERROR);
+        y += 4;
+        boolean confirm = safeConfirmWrites();
+        drawWrappedAt(graphics, I18n.get(confirm ? "kei.settings.permissions.confirm_on"
+                : "kei.settings.permissions.confirm_off"), margin, 184, contentW, 1,
+                confirm ? COLOR_SUCCESS : COLOR_MUTED);
     }
 
     private void drawAbout(GuiGraphics graphics, int margin, int contentW) {

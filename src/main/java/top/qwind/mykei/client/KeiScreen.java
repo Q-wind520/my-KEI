@@ -141,12 +141,12 @@ public final class KeiScreen extends Screen {
             scrollOffset = 0;
         }).bounds(8, this.height - 34, sidebarW - 16, 20).build());
 
-        int cardY = inputY - 68;
+        int cardY = inputY - 80;
         int gap = 6;
         int total = Math.max(120, chatW - 20);
         int buttonW = Math.max(36, (total - gap * 2) / 3);
         int buttonX = chatX + 10;
-        int buttonY = cardY + 34;
+        int buttonY = cardY + 46;
         Component onceLabel = KeiAppearance.translatable(buttonW < 72 ? "kei.button.once" : "kei.button.allow_once");
         Component sessionLabel = KeiAppearance.translatable(buttonW < 72 ? "kei.button.session" : "kei.button.allow_session");
         this.allowOnceButton = this.addRenderableWidget(Button.builder(onceLabel, b ->
@@ -176,9 +176,11 @@ public final class KeiScreen extends Screen {
             newButton.active = !busy;
             deleteButton.active = !busy;
         }
-        boolean pending = controller.pendingConfirmation() != null;
+        KeiChatController.ConfirmationPrompt confirmation = controller.pendingConfirmation();
+        boolean pending = confirmation != null;
         allowOnceButton.visible = pending;
-        allowSessionButton.visible = pending;
+        allowSessionButton.visible = pending && confirmation.allowSession();
+        allowSessionButton.active = pending && confirmation.allowSession();
         denyButton.visible = pending;
     }
 
@@ -708,17 +710,18 @@ public final class KeiScreen extends Screen {
         if (pending == null) {
             return;
         }
-        int cardY = this.height - 30 - 68;
-        int cardH = 60;
+        int cardY = this.height - 30 - 80;
+        int cardH = 72;
+        boolean operatorAction = !pending.allowSession();
         graphics.fill(chatX, cardY, chatX + chatW, cardY + cardH, COLOR_CARD);
-        graphics.fill(chatX, cardY, chatX + chatW, cardY + 1, accent());
-        graphics.fill(chatX, cardY + cardH - 1, chatX + chatW, cardY + cardH, accent());
-        graphics.fill(chatX, cardY, chatX + 1, cardY + cardH, accent());
-        graphics.fill(chatX + chatW - 1, cardY, chatX + chatW, cardY + cardH, accent());
+        graphics.fill(chatX, cardY, chatX + chatW, cardY + 1, operatorAction ? 0xFFFF8C8C : accent());
+        graphics.fill(chatX, cardY + cardH - 1, chatX + chatW, cardY + cardH, operatorAction ? 0xFFFF8C8C : accent());
+        graphics.fill(chatX, cardY, chatX + 1, cardY + cardH, operatorAction ? 0xFFFF8C8C : accent());
+        graphics.fill(chatX + chatW - 1, cardY, chatX + chatW, cardY + cardH, operatorAction ? 0xFFFF8C8C : accent());
         String title = I18n.get("kei.confirm.title", pending.toolName());
-        drawText(graphics, title, chatX + 10, cardY + 8, brightAccent(), true);
-        String summary = pending.summary() == null ? "" : pending.summary();
+        drawText(graphics, title, chatX + 10, cardY + 8, operatorAction ? 0xFFFF8C8C : brightAccent(), true);
         int maxSummaryWidth = Math.max(40, chatW - 24);
+        String summary = pending.summary() == null ? "" : pending.summary();
         if (textWidth(summary) > maxSummaryWidth) {
             while (summary.length() > 1 && textWidth(summary + "...") > maxSummaryWidth) {
                 summary = summary.substring(0, summary.length() - 1);
@@ -726,6 +729,16 @@ public final class KeiScreen extends Screen {
             summary = summary + "...";
         }
         drawText(graphics, summary, chatX + 10, cardY + 20, COLOR_TEXT, true);
+        if (operatorAction) {
+            String warning = I18n.get("kei.confirm.operator_warning");
+            if (textWidth(warning) > maxSummaryWidth) {
+                while (warning.length() > 1 && textWidth(warning + "...") > maxSummaryWidth) {
+                    warning = warning.substring(0, warning.length() - 1);
+                }
+                warning = warning + "...";
+            }
+            drawText(graphics, warning, chatX + 10, cardY + 32, 0xFFFF8C8C, true);
+        }
     }
 
     @Override

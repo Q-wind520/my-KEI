@@ -143,5 +143,18 @@
   "kei.settings.sponsor.github": "GitHub：Q-wind520/my-KEI",
   "kei.action.hud": "KEI 正在执行：%s · 按 Esc / /kei stop 停止",
   "kei.action.blocked": "写操作需要 KEI OS 可见",
-  "kei.action.cancelled": "操作已取消"
+  "kei.action.cancelled": "操作已取消",
+  "kei.settings.tab.permissions": "权限",
+  "kei.settings.permissions.title": "访问权限",
+  "kei.settings.permissions.observe": "只读",
+  "kei.settings.permissions.play": "游玩",
+  "kei.settings.permissions.operator": "管理员",
+  "kei.settings.permissions.observe.desc": "只能读取游戏数据、任务、配方与日志，不能修改任何内容。",
+  "kei.settings.permissions.play.desc": "只读权限加上普通玩家动作：直接与方块/实体/物品交互以及键鼠回退。",
+  "kei.settings.permissions.operator.desc": "游玩权限加上任意服务端命令、Minecraft 选项与模组配置读写。管理员操作每次都需要单独确认。",
+  "kei.settings.permissions.warning": "管理员权限允许 KEI 执行任意命令并修改任意设置与配置；每次写操作仍需你单独确认，且无法使用“本次会话允许”。",
+  "kei.settings.permissions.confirm_on": "写操作需要确认：开启",
+  "kei.settings.permissions.confirm_off": "写操作需要确认：关闭",
+  "kei.settings.permissions.saved": "权限已更新并立即生效。",
+  "kei.confirm.operator_warning": "管理员操作：请确认命令或改动内容无误。"
 }
