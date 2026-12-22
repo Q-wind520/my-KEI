@@ -224,6 +224,16 @@ side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> resul
 - 取消：`/kei stop`、UI Stop、Esc/关闭 KEI OS（动作进行中）、KEI OS 外真实输入均会取消进行中的跨 tick 动作并清理。
 - 边界：无移动/转视角/寻路；合成台及模组自定义机器 GUI 需 Plan 3 回退；直接交互仅私人单人可用（LAN 有其他玩家/多人拒绝），`inventory.select`/`chat.send` 例外。
 
+### 5.8.3 回退层（Plan 3 已实现，2026-12-22）
+
+- **确认覆盖层**：`ConfirmationOverlayLayout`（纯 Java 布局）+ `KeiConfirmationOverlay` + `KeiClientEvents` 的 `ScreenEvent` 订阅：当 `pendingConfirmation` 存在且当前为非 `KeiScreen` Screen（如回退中的箱子/合成台）时，覆盖层绘制在全屏遮罩与居中卡片之上（标题/摘要/operator 警告/仅本次允许/拒绝，无“本次会话允许”）；`MouseButtonPressed/Released.Pre`、`KeyPressed/Released.Pre`、`CharacterTyped.Pre`、`MouseScrolled.Pre` 全部取消，阻止底层界面收到输入（并记录被覆盖层消费的鼠标按下，直到对应释放事件也被吞掉，避免确认解除后 release 泄漏回底层界面）；Esc 等价于拒绝；无 Screen 时自动打开 KEI OS；目标 Screen 不替换、不关闭。
+- **结构化读屏**：`ScreenSnapshot`（上限 120 槽位/120 控件/总 JSON 4000 字符，超长消息截断、超限裁剪并标 `truncated`）；`ScreenInspector` 在 `gui.screen` 中返回非 KEI Screen 的 class/title/kind、容器槽位（slot/x/y/container/active/item）与 AbstractWidget 控件（type/x/y/width/height/message/active/visible，不读取输入框文本）；`KeiScreen`/`KeiSettingsScreen` 仍返回 `readable=false, reason=own_ui`。
+- **界面截图**：`screen.screenshot` 新增 `include_screen`（默认 false）：为 true 时要求当前打开非 KEI Screen，`ScreenCaptureService` 在 `ScreenEvent.Render.Post`（先于确认覆盖层绘制）捕获主帧缓冲并缩放最大边 1280 保存；KEI OS 自身页面与无 Screen 时明确拒绝；默认截图仍排除所有 Screen。
+- **模拟键鼠**：`InputSimulator` + `InputActions`/`InputSimulationState`/`KeyNames`；`input.mouse_move`、`input.click`、`input.key`、`input.scroll`、`input.text`（PLAY/逐次确认）。仅操作非 KEI Screen（否则拒绝）；容器界面点击直接经 `MultiPlayerGameMode.handleInventoryMouseClick` 走原版客户端预测+发包（支持拿起/放下/交换等槽位操作），普通界面调用 Screen 输入处理；`input.click` 的按下/释放跨相邻客户端 tick 并在 `KeiClientEvents` 处理 pending release；合成按下状态记录，取消/异常/回合结束/停止释放（`releaseAll`）。
+- **回退会话与恢复**：`FallbackSession` 纯状态机；客户端 tick 跟踪从 KEI Screen 打开非 KEI Screen 时开始回退会话，关闭界面且回合结束/空闲后自动重新打开 KEI OS（若之前 KEI 打开）；玩家停止/超时/手动切回 KEI 时清理；`ClientActionGate` 在 overlay 可见、回退界面会话或 KEI Screen 打开时允许写操作，无 Screen 时打开 KEI OS，其它非回退界面返回 false 不抢屏。
+- 提示词加入回退优先级规则（仅直接工具不支持时用 gui.screen/input.*，操作后复查，绝不操作 KEI OS，失败让玩家手动处理）；发布产物与测试统计更新。
+- 已知边界：`input.scroll`/`input.text` 目前仅 fake 单测覆盖，未实机验证；模组自定义 Screen 的控件/槽位兼容性为尽力而为，失败时提示玩家手动操作；合成台 GUI 理论走回退（容器/按钮点击已实机验证）。
+
 ### 5.9 MCP-ready（后续阶段）
 
 - Tool Registry 的 `name/description/inputSchema/permission` 可直接导出 MCP tool 定义；
@@ -286,4 +296,5 @@ Java 包名已确认为 `top.qwind.mykei`。
 | 脚本 | Rhino 沙箱 JS，仅白名单工具 API |
 | 全能底座（Plan 1） | 已实现（2026-12-22）：权限设置页、operator 逐次确认、`/kei stop`、动作 HUD/取消、private singleplayer `command.run`（permission 4）、`settings.get/set/rollback`、`config.list/write`（Forge + raw 配置，备份/回滚/敏感保护）；147 单测 + my-KEI-Test 实机验证 |
 | 直接交互（Plan 2） | 已实现（2026-12-22）：`block.use/mine`、`item.use`、`entity.interact/attack`、`inventory.select/move`、`container.read/take/put`、`chat.send` + `world.scan` entityId + 槽位统一；每 tick 调度/触及/视线/取消；167 单测 + my-KEI-Test 实机验证 block.mine/container/inventory/chat 与视角不变 |
-| 当前阶段 | M0–M2 已完成；全能底座 Plan 1 + 直接交互 Plan 2 已完成；Plan 3（回退键鼠/读屏）待实现 |
+| 回退层（Plan 3） | 已实现（2026-12-22）：确认覆盖层（不替换目标界面、拦截输入/吞掉 release）、结构化 `gui.screen`、`screen.screenshot(include_screen)`、`input.mouse_move/click/key/scroll/text`、`FallbackSession` 自动恢复；184 单测 + 实机验证箱子 GUI 读屏/截图/点击移动物品/Esc 关闭与恢复 |
+| 当前阶段 | M0–M2 + 全能三阶段（Plan 1 命令/设置、Plan 2 直接交互、Plan 3 回退层）均已实现并验证；后续可做 Monifactory 兼容性冒烟与文档/发布 |
