@@ -351,6 +351,7 @@ public final class MinecraftGameQueries implements GameQueries {
                     }
                     JsonObject e = new JsonObject();
                     ResourceLocation typeId = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+                    e.addProperty("entityId", entity.getId());
                     e.addProperty("id", typeId == null ? "unknown" : typeId.toString());
                     e.addProperty("name", entity.getDisplayName().getString());
                     e.addProperty("distance", round(Math.sqrt(entity.distanceToSqr(player)), 1));

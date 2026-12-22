@@ -8,7 +8,9 @@ import java.util.concurrent.Executors;
 import net.minecraftforge.fml.loading.FMLPaths;
 import top.qwind.mykei.action.ActionController;
 import top.qwind.mykei.action.BlockActions;
+import top.qwind.mykei.action.EntityActions;
 import top.qwind.mykei.action.ServerBlockActions;
+import top.qwind.mykei.action.ServerEntityActions;
 import top.qwind.mykei.agent.ChatModel;
 import top.qwind.mykei.agent.OpenAiClient;
 import top.qwind.mykei.config.KeiConfig;
@@ -20,6 +22,8 @@ import top.qwind.mykei.tool.game.BlockMineTool;
 import top.qwind.mykei.tool.game.BlockUseTool;
 import top.qwind.mykei.tool.game.CommandRunTool;
 import top.qwind.mykei.tool.game.CommandService;
+import top.qwind.mykei.tool.game.EntityAttackTool;
+import top.qwind.mykei.tool.game.EntityInteractTool;
 import top.qwind.mykei.tool.game.GameQueries;
 import top.qwind.mykei.tool.game.ItemUseTool;
 import top.qwind.mykei.tool.game.GameStateTool;
@@ -121,6 +125,9 @@ public final class KeiService {
         registry.register(new BlockUseTool(blockActions));
         registry.register(new BlockMineTool(blockActions));
         registry.register(new ItemUseTool(blockActions));
+        EntityActions entityActions = new ServerEntityActions();
+        registry.register(new EntityInteractTool(entityActions));
+        registry.register(new EntityAttackTool(entityActions));
 
         MinecraftKnowledgeBase knowledge = new MinecraftKnowledgeBase(gameDir);
         registry.register(new ItemsSearchTool(knowledge));
