@@ -54,4 +54,10 @@ class ForgeConfigValueCodecTest {
         assertThrows(IllegalArgumentException.class,
                 () -> MinecraftForgeConfigAccess.fromJson(JsonParser.parseString("{\"a\":1}"), List.of("a")));
     }
+
+    @Test
+    void configValueJsonUsesSuppliedValueAndMasksSensitive() {
+        assertEquals(new JsonPrimitive(true), MinecraftForgeConfigAccess.configValueJson(() -> true, false));
+        assertEquals(new JsonPrimitive("***"), MinecraftForgeConfigAccess.configValueJson(() -> "secret", true));
+    }
 }

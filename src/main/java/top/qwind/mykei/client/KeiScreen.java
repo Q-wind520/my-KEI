@@ -205,7 +205,9 @@ public final class KeiScreen extends Screen {
 
         renderSidebar(graphics);
         renderChat(graphics);
+        graphics.flush();
         renderRightSidebar(graphics);
+        graphics.flush();
         renderConfirmation(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
@@ -366,13 +368,15 @@ public final class KeiScreen extends Screen {
                 lines.add(new ChatLine(sequence, COLOR_MUTED));
             }
         }
-        int visible = Math.max(1, (chatBottom - chatY) / lineHeight());
+        int clipBottom = controller.pendingConfirmation() != null
+                ? Math.min(chatBottom, this.height - 30 - 80 - 4) : chatBottom;
+        int visible = Math.max(1, (clipBottom - chatY) / lineHeight());
         int max = Math.max(0, lines.size() - visible);
         maxScroll = max;
         scrollOffset = Math.max(0, Math.min(scrollOffset, max));
         int start = Math.max(0, lines.size() - visible - scrollOffset);
         int end = Math.min(lines.size(), start + visible);
-        graphics.enableScissor(chatX, chatY, chatX + chatW, chatBottom);
+        graphics.enableScissor(chatX, chatY, chatX + chatW, clipBottom);
         int y = chatY + 2;
         for (int i = start; i < end; i++) {
             ChatLine line = lines.get(i);
@@ -384,7 +388,7 @@ public final class KeiScreen extends Screen {
         graphics.disableScissor();
         if (maxScroll > 0) {
             int trackTop = chatY + 4;
-            int trackH = Math.max(20, chatBottom - trackTop - 4);
+            int trackH = Math.max(20, clipBottom - trackTop - 4);
             int barH = Math.max(12, trackH * visible / Math.max(1, lines.size()));
             int barY = trackTop + (int) ((long) (trackH - barH) * (maxScroll - scrollOffset) / Math.max(1, maxScroll));
             graphics.fill(chatX + chatW - 4, barY, chatX + chatW - 1, barY + barH, accent());
@@ -713,6 +717,7 @@ public final class KeiScreen extends Screen {
         int cardY = this.height - 30 - 80;
         int cardH = 72;
         boolean operatorAction = !pending.allowSession();
+        graphics.flush();
         graphics.fill(chatX, cardY, chatX + chatW, cardY + cardH, COLOR_CARD);
         graphics.fill(chatX, cardY, chatX + chatW, cardY + 1, operatorAction ? 0xFFFF8C8C : accent());
         graphics.fill(chatX, cardY + cardH - 1, chatX + chatW, cardY + cardH, operatorAction ? 0xFFFF8C8C : accent());

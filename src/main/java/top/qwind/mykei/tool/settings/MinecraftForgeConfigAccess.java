@@ -39,7 +39,7 @@ public final class MinecraftForgeConfigAccess implements ForgeConfigAccess {
                         JsonObject entry = new JsonObject();
                         entry.addProperty("path", pv.path());
                         boolean sensitive = ConfigWriteGuard.isSensitiveKey(pv.path());
-                        entry.add("value", sensitive ? new JsonPrimitive("***") : safeValue(pv.value()));
+                        entry.add("value", configValueJson(pv.value()::get, sensitive));
                         entry.addProperty("sensitive", sensitive);
                         entries.add(entry);
                     }
@@ -105,6 +105,20 @@ public final class MinecraftForgeConfigAccess implements ForgeConfigAccess {
     @Override
     public Path fileOf(String mod, String type) throws Exception {
         return KeiThreads.callClient(() -> findConfig(mod, type).getFullPath());
+    }
+
+    static JsonElement configValueJson(java.util.function.Supplier<?> getter, boolean sensitive) {
+        if (sensitive) {
+            return new JsonPrimitive("***");
+        }
+        Object value = null;
+        if (getter != null) {
+            try {
+                value = getter.get();
+            } catch (RuntimeException ignored) {
+            }
+        }
+        return safeValue(value);
     }
 
     public static JsonElement toJson(Object value) {
