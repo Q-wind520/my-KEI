@@ -100,7 +100,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
   - 输入框（支持多行、Enter 发送、Shift+Enter 换行）
   - 会话管理：新建、切换、重命名、删除会话；显示会话列表与当前会话标题；对话持久化到 `mykei/chats/`
   - 状态栏：模型、权限等级、是否接管中、token/请求状态
-  - 设置页（已实现，`KeiSettingsScreen`，侧栏“设置”按钮进入）：API（DeepSeek 预设只需填 Key；OpenAI 兼容格式填写 URL/Key/模型，保存后立即生效无需重启）、主题颜色（8 个预设色 + `#RRGGBB` 自定义色）、字体尺寸（85/100/115/130%）、自定义字体（默认 Minecraft / 模组内置 Droid Sans Fallback 中文平滑字体；也可继续用资源包覆盖全局默认字体）、关于与赞助（Ko-fi `ko-fi.com/qwqwind520` 与 GitHub 链接）
+  - 设置页（已实现，`KeiSettingsScreen`，侧栏“设置”按钮进入）：API（DeepSeek 预设只需填 Key；OpenAI 兼容格式填写 URL/Key/模型，保存后立即生效无需重启）、权限（observe/play/operator 三档，operator 警告，写操作确认开关；保存后立即生效）、主题颜色（8 个预设色 + `#RRGGBB` 自定义色）、字体尺寸（85/100/115/130%）、自定义字体（默认 Minecraft / 模组内置 Droid Sans Fallback 中文平滑字体；也可继续用资源包覆盖全局默认字体）、关于与赞助（Ko-fi `ko-fi.com/qwqwind520` 与 GitHub 链接）
   - 权限确认卡片：工具名、参数 diff、允许一次/本次会话允许/拒绝
   - 停止按钮 / 紧急停止快捷键（实现时选未占用按键，如 `F9`）
 - **Agent 看不到自己的 UI**：
@@ -205,6 +205,14 @@ side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> resul
   - 配置/设置工具限制在实例目录，路径规范化防穿越；
   - 后续 MCP 出口默认关闭，仅回环地址 + token，权限与内置 agent 一致。
 
+### 5.8.1 全能底座（Plan 1 已实现，2026-12-22）
+
+- 权限与确认：`KeiChatController` 按当前权限（`KeiConfig.permissionLevel()`）逐次工具调用解析；`ToolRegistry` 支持 NONE/MUTATING/ALWAYS 确认策略——`web.search` 保持强制确认且不受 `confirmWrites=false` 影响；operator 工具每次确认、不可“本次会话允许”；确认卡片显示脱敏 preview/operator 警告并隐藏会话按钮；审计记录脱敏后的实际 `preview`。
+- 写操作门禁与取消：`ActionController`/`ActionGate`/`ToolContext` 贯穿 `ToolRegistry`；写工具执行前要求 KEI OS 可见（关闭时自动重开），HUD 顶部显示执行中动作与停止提示；`/kei stop` 客户端命令、UI Stop、Esc/关闭 KEI OS（动作进行中）与 KEI OS 外真实输入可取消动作；读请求仍可后台完成。
+- 命令：`command.run`（OPERATOR，逐次确认）仅在私人单人环境（integrated server 存在且在线玩家数 == 1、未暂停）执行；以玩家身份 `withPermission(4)` 调用 `Commands.performPrefixedCommand`，捕获输出与退出码；多人/LAN 有其他玩家时拒绝。
+- 设置与配置：`settings.get` 返回原版字段 + 完整 `options`/`catalog`（`MinecraftOptionsAccess` 覆盖主要 Options 与全部 keyMappings/音量/语言等，`options.txt` 备份与自动回滚）；`settings.set`、`settings.rollback`；`config.list`（已加载 Forge ModConfig 值，敏感键显示 `***`）、`config.write`（`mode=forge` 经 `ForgeConfigSpec.ConfigValue` + `ModConfig.save()`；`mode=raw` 仅 `config/` 下普通文件，拒绝 `mykei-client.toml`/`.tmp`/越界/符号链接/含敏感值/无效 JSON·TOML，备份 + diff + 原子写，重启提示）；备份位于 `mykei/backups/<id>/manifest.json`，保留最近 50 份；`mykei-client.toml` 不可由工具写入。
+- 尚未实现（Plan 2/3）：不转视角的直接方块/实体/容器/背包交互与键鼠/读屏回退层（见 `docs/superpowers/specs/2026-12-22-omnipotence-design.md` 与对应计划）。
+
 ### 5.9 MCP-ready（后续阶段）
 
 - Tool Registry 的 `name/description/inputSchema/permission` 可直接导出 MCP tool 定义；
@@ -265,4 +273,5 @@ Java 包名已确认为 `top.qwind.mykei`。
 | 默认 LLM | DeepSeek（OpenAI 兼容），可切换其他端点/Ollama |
 | 权限模型 | observe / play / operator + 确认 + 审计 + 回滚 |
 | 脚本 | Rhino 沙箱 JS，仅白名单工具 API |
-| 当前阶段 | 设计已确认；M0 实现计划已编写，尚未写代码 |
+| 全能底座（Plan 1） | 已实现（2026-12-22）：权限设置页、operator 逐次确认、`/kei stop`、动作 HUD/取消、private singleplayer `command.run`（permission 4）、`settings.get/set/rollback`、`config.list/write`（Forge + raw 配置，备份/回滚/敏感保护）；147 单测 + my-KEI-Test 实机验证 |
+| 当前阶段 | M0–M2 已完成；全能底座 Plan 1 已完成；Plan 2（直接交互）与 Plan 3（回退键鼠/读屏）待实现 |
