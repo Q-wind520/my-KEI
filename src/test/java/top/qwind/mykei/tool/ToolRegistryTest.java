@@ -441,4 +441,57 @@ class ToolRegistryTest {
         assertFalse(result.ok());
         assertEquals(0, confirmations.get(), "confirmation must not be requested when the write is not allowed");
     }
+
+    @Test
+    void playToolUnderOperatorPermissionStillAllowsSessionApproval(@TempDir Path dir) {
+        AtomicInteger confirmations = new AtomicInteger();
+        AtomicBoolean allowedSession = new AtomicBoolean(false);
+        AtomicInteger executes = new AtomicInteger();
+        ToolRegistry registry = new ToolRegistry(dir, (n, a, s) -> {
+            confirmations.incrementAndGet();
+            return CompletableFuture.completedFuture(ConfirmationResult.ALLOW_SESSION);
+        }, 8000);
+        registry.register(new KeiTool() {
+            @Override public String name() { return "play.tool"; }
+            @Override public String description() { return "desc"; }
+            @Override public JsonObject inputSchema() { return new JsonObject(); }
+            @Override public PermissionLevel permission() { return PermissionLevel.PLAY; }
+            @Override public boolean requiresConfirmation() { return true; }
+            @Override public ToolResult execute(JsonObject args) {
+                executes.incrementAndGet();
+                return ToolResult.ok(new JsonPrimitive("ok"));
+            }
+        });
+        // ConfirmationHandler does not receive allowSession in newer overload, but
+        // session approval behavior under operator permission must still work.
+        assertTrue(registry.execute("play.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
+        assertTrue(registry.execute("play.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
+        assertEquals(1, confirmations.get());
+        assertEquals(2, executes.get());
+    }
+
+    @Test
+    void operatorToolStillPerCallEvenUnderOperatorPermissionAndHidesSession(@TempDir Path dir) {
+        AtomicInteger confirmations = new AtomicInteger();
+        AtomicBoolean allowSessionSeen = new AtomicBoolean(true);
+        ToolRegistry registry = new ToolRegistry(dir, new ConfirmationHandler() {
+            @Override
+            public CompletableFuture<ConfirmationResult> confirm(String toolName, JsonObject args, String summary) {
+                return confirm(toolName, args, summary, true);
+            }
+            @Override
+            public CompletableFuture<ConfirmationResult> confirm(String toolName, JsonObject args, String summary,
+                                                                 boolean allowSession) {
+                confirmations.incrementAndGet();
+                allowSessionSeen.set(allowSession);
+                return CompletableFuture.completedFuture(ConfirmationResult.ALLOW_SESSION);
+            }
+        }, 8000);
+        registry.register(policyTool("op.tool", PermissionLevel.OPERATOR, true, false, null,
+                args -> ToolResult.ok(new JsonPrimitive("ok"))));
+        assertTrue(registry.execute("op.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
+        assertTrue(registry.execute("op.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
+        assertEquals(2, confirmations.get());
+        assertFalse(allowSessionSeen.get());
+    }
 }

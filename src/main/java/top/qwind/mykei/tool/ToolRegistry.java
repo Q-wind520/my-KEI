@@ -124,9 +124,10 @@ public final class ToolRegistry {
             } else {
                 ConfirmationMode mode = modeOf(tool);
                 ConfirmationResult decision = ConfirmationResult.ALLOW_ONCE;
-                boolean needed = needsConfirmation(mode, permission, tool.name());
+                boolean operatorTool = tool.permission() == PermissionLevel.OPERATOR;
+                boolean needed = needsConfirmation(mode, operatorTool, tool.name());
                 if (needed) {
-                    boolean allowSession = !(mode == ConfirmationMode.MUTATING && permission == PermissionLevel.OPERATOR);
+                    boolean allowSession = !(mode == ConfirmationMode.MUTATING && operatorTool);
                     decision = askConfirmation(tool, safeArgs, preview, allowSession);
                     confirmed = decision != ConfirmationResult.DENY;
                     if (decision == ConfirmationResult.ALLOW_SESSION && allowSession) {
@@ -175,14 +176,16 @@ public final class ToolRegistry {
         return ConfirmationMode.NONE;
     }
 
-    private boolean needsConfirmation(ConfirmationMode mode, PermissionLevel permission, String toolName) {
+    private boolean needsConfirmation(ConfirmationMode mode, boolean operatorTool, String toolName) {
         if (mode == ConfirmationMode.NONE) {
             return false;
         }
         if (mode == ConfirmationMode.ALWAYS) {
             return !sessionApproved.contains(toolName);
         }
-        if (permission == PermissionLevel.OPERATOR) {
+        // Operator-level tools are always confirmed per call; play-level tools keep
+        // the normal confirmWrites/session policy even when the player holds operator permission.
+        if (operatorTool) {
             return true;
         }
         if (!confirmWrites.getAsBoolean()) {

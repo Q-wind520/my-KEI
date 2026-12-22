@@ -25,34 +25,79 @@ public final class ServerBlockActions implements BlockActions {
 
     @Override
     public JsonObject use(BlockPos pos, Direction faceOrNull, InteractionHand hand) throws Exception {
-        InteractionHand effectiveHand = hand == null ? InteractionHand.MAIN_HAND : hand;
         return IntegratedServerBridge.callServer(server -> {
             ServerActionSupport.Context ctx = ServerActionSupport.requireContext(server);
-            BlockHitResult hit = ServerActionSupport.resolveHit(ctx, pos, faceOrNull);
-            if (ctx.player().level() != ctx.level()) {
-                throw new IllegalStateException("Player is not in the expected level");
-            }
-            ItemStack stack = ctx.player().getItemInHand(effectiveHand);
-            String eventKey = ActionEventGuard.blockKey(pos);
-            ActionEventGuard.clear("block.use", eventKey);
-            ActionEventGuard.clear("block.use.soft", eventKey);
-            InteractionResult result = ctx.player().gameMode.useItemOn(ctx.player(), ctx.level(), stack,
-                    effectiveHand, hit);
-            boolean hardDenied = ActionEventGuard.consumeDenied("block.use", eventKey);
-            boolean softDenied = ActionEventGuard.consumeDenied("block.use.soft", eventKey);
-            if (hardDenied || (softDenied && (result == null || !result.consumesAction()))) {
-                throw new IllegalStateException("Block interaction was blocked");
-            }
-            String blockId = BuiltInRegistries.BLOCK.getKey(ctx.level().getBlockState(pos).getBlock()).toString();
-            JsonObject out = new JsonObject();
-            out.add("pos", posJson(pos));
-            out.addProperty("block", blockId);
-            out.addProperty("face", hit.getDirection().getName());
-            out.addProperty("hand", effectiveHand == InteractionHand.OFF_HAND ? "offhand" : "main");
-            out.addProperty("result", result == null ? "PASS" : result.name());
-            out.addProperty("consumed", result != null && result.consumesAction());
-            return out;
+            return useInternal(ctx, pos, faceOrNull, hand);
         }, 30);
+    }
+
+    @Override
+    public JsonObject useMany(java.util.List<BlockUseTarget> targets, BooleanSupplier cancelled) throws Exception {
+        if (targets == null || targets.isEmpty()) {
+            throw new IllegalArgumentException("At least one target is required");
+        }
+        return IntegratedServerBridge.callServer(server -> {
+            ServerActionSupport.Context ctx = ServerActionSupport.requireContext(server);
+            com.google.gson.JsonArray results = new com.google.gson.JsonArray();
+            int succeeded = 0;
+            int failed = 0;
+            boolean stopped = false;
+            for (BlockUseTarget target : targets) {
+                if (cancelled != null && cancelled.getAsBoolean()) {
+                    stopped = true;
+                    break;
+                }
+                try {
+                    JsonObject item = useInternal(ctx, target.pos(), target.face(), target.hand());
+                    item.addProperty("ok", true);
+                    results.add(item);
+                    succeeded++;
+                } catch (Exception e) {
+                    JsonObject error = new JsonObject();
+                    error.add("pos", posJson(target.pos()));
+                    error.addProperty("ok", false);
+                    error.addProperty("error", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                    results.add(error);
+                    failed++;
+                }
+            }
+            JsonObject out = new JsonObject();
+            out.addProperty("attempted", results.size());
+            out.addProperty("succeeded", succeeded);
+            out.addProperty("failed", failed);
+            out.addProperty("stopped", stopped);
+            out.add("results", results);
+            return out;
+        }, 60);
+    }
+
+    private static JsonObject useInternal(ServerActionSupport.Context ctx, BlockPos pos, Direction faceOrNull,
+                                          InteractionHand hand) throws Exception {
+        InteractionHand effectiveHand = hand == null ? InteractionHand.MAIN_HAND : hand;
+        BlockHitResult hit = ServerActionSupport.resolveHit(ctx, pos, faceOrNull);
+        if (ctx.player().level() != ctx.level()) {
+            throw new IllegalStateException("Player is not in the expected level");
+        }
+        ItemStack stack = ctx.player().getItemInHand(effectiveHand);
+        String eventKey = ActionEventGuard.blockKey(pos);
+        ActionEventGuard.clear("block.use", eventKey);
+        ActionEventGuard.clear("block.use.soft", eventKey);
+        InteractionResult result = ctx.player().gameMode.useItemOn(ctx.player(), ctx.level(), stack,
+                effectiveHand, hit);
+        boolean hardDenied = ActionEventGuard.consumeDenied("block.use", eventKey);
+        boolean softDenied = ActionEventGuard.consumeDenied("block.use.soft", eventKey);
+        if (hardDenied || (softDenied && (result == null || !result.consumesAction()))) {
+            throw new IllegalStateException("Block interaction was blocked");
+        }
+        String blockId = BuiltInRegistries.BLOCK.getKey(ctx.level().getBlockState(pos).getBlock()).toString();
+        JsonObject out = new JsonObject();
+        out.add("pos", posJson(pos));
+        out.addProperty("block", blockId);
+        out.addProperty("face", hit.getDirection().getName());
+        out.addProperty("hand", effectiveHand == InteractionHand.OFF_HAND ? "offhand" : "main");
+        out.addProperty("result", result == null ? "PASS" : result.name());
+        out.addProperty("consumed", result != null && result.consumesAction());
+        return out;
     }
 
     @Override

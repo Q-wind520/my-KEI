@@ -17,6 +17,25 @@ public final class CommandService implements CommandExecutor {
         return IntegratedServerBridge.callServer(server -> execute(server, command), 30);
     }
 
+    @Override
+    public JsonObject runAll(java.util.List<String> commands) throws Exception {
+        return IntegratedServerBridge.callServer(server -> {
+            com.google.gson.JsonArray results = new com.google.gson.JsonArray();
+            boolean allSuccess = true;
+            for (String command : commands) {
+                JsonObject result = execute(server, command);
+                results.add(result);
+                if (!result.get("success").getAsBoolean()) {
+                    allSuccess = false;
+                }
+            }
+            JsonObject out = new JsonObject();
+            out.add("commands", results);
+            out.addProperty("allSuccess", allSuccess);
+            return out;
+        }, 60);
+    }
+
     private static JsonObject execute(MinecraftServer server, String command) {
         ServerPlayer player = IntegratedServerBridge.requireLocalPlayer(server);
         CollectorSource collector = new CollectorSource();

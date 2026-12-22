@@ -140,4 +140,36 @@ class BlockToolsTest {
         assertFalse(result.ok());
         assertTrue(result.error().contains("no longer able"));
     }
+
+    @Test
+    void blockUseManyParsesTargetsAndDelegatesBatch() throws Exception {
+        final int[] called = {0};
+        BlockActions actions = new BlockActions() {
+            @Override public JsonObject use(BlockPos pos, net.minecraft.core.Direction face,
+                                             net.minecraft.world.InteractionHand hand) throws Exception {
+                called[0]++;
+                JsonObject out = new JsonObject();
+                out.addProperty("result", "SUCCESS");
+                return out;
+            }
+            @Override public JsonObject mine(BlockPos pos, java.util.function.BooleanSupplier cancelled) { return new JsonObject(); }
+            @Override public JsonObject useItem(net.minecraft.world.InteractionHand hand, int holdTicks,
+                                                java.util.function.BooleanSupplier cancelled) { return new JsonObject(); }
+        };
+        BlockUseManyTool tool = new BlockUseManyTool(actions);
+        assertEquals("block.use_many", tool.name());
+        assertEquals(PermissionLevel.PLAY, tool.permission());
+        assertTrue(tool.requiresConfirmation());
+        JsonObject args = args("{\"targets\":[{\"pos\":{\"x\":1,\"y\":2,\"z\":3},\"face\":\"up\"},"
+                + "{\"pos\":{\"x\":4,\"y\":5,\"z\":6}}]}");
+        assertTrue(tool.preview(args).contains("Use 2 blocks"));
+        ToolResult result = tool.execute(args, ToolContext.none());
+        assertTrue(result.ok(), result.error());
+        assertEquals(2, called[0]);
+        assertEquals(2, result.data().getAsJsonObject().get("succeeded").getAsInt());
+        assertFalse(tool.execute(args("{\"targets\":[]}"), ToolContext.none()).ok());
+        assertFalse(tool.execute(new JsonObject(), ToolContext.none()).ok());
+        ToolResult cancelled = tool.execute(args, new ToolContext(() -> true, new ActionController()));
+        assertFalse(cancelled.ok());
+    }
 }

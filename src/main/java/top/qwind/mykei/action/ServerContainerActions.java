@@ -6,7 +6,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 public final class ServerContainerActions implements ContainerActions {
@@ -136,6 +140,172 @@ public final class ServerContainerActions implements ContainerActions {
             out.addProperty("playerSlot", playerSlot);
             return out;
         }, 30);
+    }
+
+    @Override
+    public JsonObject takeAll(BlockPos pos) throws Exception {
+        return IntegratedServerBridge.callServer(server -> {
+            ServerActionSupport.Context ctx = ServerActionSupport.requireContext(server);
+            Container container = requireContainer(ctx, pos);
+            ServerPlayer player = ctx.player();
+            Inventory inventory = player.getInventory();
+            int size = container.getContainerSize();
+            int totalMoved = 0;
+            JsonArray entries = new JsonArray();
+            for (int i = 0; i < size; i++) {
+                ItemStack stack = container.getItem(i);
+                if (stack == null || stack.isEmpty()) {
+                    continue;
+                }
+                if (!container.canTakeItem(container, i, stack)) {
+                    continue;
+                }
+                int maxStack = Math.max(1, Math.min(stack.getMaxStackSize(), 64));
+                int capacity = 0;
+                for (int slot = 0; slot <= 35; slot++) {
+                    ItemStack target = PlayerInventoryAccess.get(inventory, slot);
+                    if (target == null || target.isEmpty()) {
+                        capacity += maxStack;
+                    } else if (ItemStack.isSameItemSameTags(target, stack)) {
+                        capacity += Math.max(0, Math.min(maxStack, target.getMaxStackSize()) - target.getCount());
+                    }
+                }
+                int toMove = Math.min(stack.getCount(), capacity);
+                if (toMove <= 0) {
+                    continue;
+                }
+                ItemStack taken = container.removeItem(i, toMove);
+                int moved = taken == null || taken.isEmpty() ? 0 : Math.min(taken.getCount(), toMove);
+                if (moved <= 0) {
+                    continue;
+                }
+                ItemStack template = taken.copy();
+                template.setCount(moved);
+                int remaining = moved;
+                for (int slot = 0; slot <= 35 && remaining > 0; slot++) {
+                    ItemStack target = PlayerInventoryAccess.get(inventory, slot);
+                    if (target == null || target.isEmpty()
+                            || !ItemStack.isSameItemSameTags(target, template)) {
+                        continue;
+                    }
+                    int max = Math.max(1, Math.min(template.getMaxStackSize(), target.getMaxStackSize()));
+                    int add = Math.min(remaining, max - target.getCount());
+                    if (add <= 0) {
+                        continue;
+                    }
+                    target.grow(add);
+                    remaining -= add;
+                    totalMoved += add;
+                    entries.add(entry(i, slot, add, template));
+                }
+                for (int slot = 0; slot <= 35 && remaining > 0; slot++) {
+                    ItemStack target = PlayerInventoryAccess.get(inventory, slot);
+                    if (target != null && !target.isEmpty()) {
+                        continue;
+                    }
+                    int add = Math.min(remaining, Math.max(1, template.getMaxStackSize()));
+                    ItemStack part = template.copy();
+                    part.setCount(add);
+                    PlayerInventoryAccess.set(inventory, slot, part);
+                    remaining -= add;
+                    totalMoved += add;
+                    entries.add(entry(i, slot, add, part));
+                }
+            }
+            if (totalMoved > 0) {
+                container.setChanged();
+                player.inventoryMenu.broadcastChanges();
+            }
+            JsonObject out = new JsonObject();
+            out.add("pos", posJson(pos));
+            out.addProperty("moved", totalMoved);
+            out.add("entries", entries);
+            return out;
+        }, 30);
+    }
+
+    @Override
+    public JsonObject putAll(BlockPos pos, String itemId) throws Exception {
+        return IntegratedServerBridge.callServer(server -> {
+            ServerActionSupport.Context ctx = ServerActionSupport.requireContext(server);
+            Container container = requireContainer(ctx, pos);
+            ServerPlayer player = ctx.player();
+            Inventory inventory = player.getInventory();
+            Item item;
+            if (itemId == null || itemId.isBlank()) {
+                ItemStack held = player.getMainHandItem();
+                if (held.isEmpty()) {
+                    throw new IllegalStateException("Main hand is empty and no itemId was provided");
+                }
+                item = held.getItem();
+            } else {
+                ResourceLocation id = ResourceLocation.tryParse(itemId.trim());
+                if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
+                    throw new IllegalArgumentException("Unknown item id: " + itemId);
+                }
+                item = BuiltInRegistries.ITEM.get(id);
+                if (item == Items.AIR) {
+                    throw new IllegalArgumentException("Unknown item id: " + itemId);
+                }
+            }
+            int size = container.getContainerSize();
+            int totalMoved = 0;
+            JsonArray entries = new JsonArray();
+            for (int slot = 0; slot <= 35; slot++) {
+                ItemStack source = PlayerInventoryAccess.get(inventory, slot);
+                if (source == null || source.isEmpty() || source.getItem() != item) {
+                    continue;
+                }
+                int remaining = source.getCount();
+                int maxStack = Math.max(1, Math.min(source.getMaxStackSize(), container.getMaxStackSize()));
+                for (int j = 0; j < size && remaining > 0; j++) {
+                    ItemStack target = container.getItem(j);
+                    boolean empty = target == null || target.isEmpty();
+                    if (!empty && !ItemStack.isSameItemSameTags(target, source)) {
+                        continue;
+                    }
+                    int space = maxStack - (empty ? 0 : target.getCount());
+                    if (space <= 0) {
+                        continue;
+                    }
+                    int add = Math.min(remaining, space);
+                    ItemStack part = source.copy();
+                    part.setCount(add);
+                    if (!container.canPlaceItem(j, part)) {
+                        continue;
+                    }
+                    if (empty) {
+                        container.setItem(j, part);
+                    } else {
+                        target.grow(add);
+                        container.setItem(j, target);
+                    }
+                    remaining -= add;
+                    totalMoved += add;
+                    entries.add(entry(j, slot, add, part));
+                }
+                PlayerInventoryAccess.set(inventory, slot,
+                        remaining <= 0 ? ItemStack.EMPTY : PlayerInventoryAccess.withCount(source, remaining));
+            }
+            if (totalMoved > 0) {
+                container.setChanged();
+                player.inventoryMenu.broadcastChanges();
+            }
+            JsonObject out = new JsonObject();
+            out.add("pos", posJson(pos));
+            out.addProperty("moved", totalMoved);
+            out.add("entries", entries);
+            return out;
+        }, 30);
+    }
+
+    private static JsonObject entry(int containerSlot, int playerSlot, int count, ItemStack stack) {
+        JsonObject e = new JsonObject();
+        e.addProperty("containerSlot", containerSlot);
+        e.addProperty("playerSlot", playerSlot);
+        e.addProperty("count", count);
+        e.add("item", PlayerInventoryAccess.summary(stack));
+        return e;
     }
 
     private static void validateCount(int count) {
