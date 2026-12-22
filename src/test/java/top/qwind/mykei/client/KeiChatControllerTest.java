@@ -249,6 +249,7 @@ class KeiChatControllerTest {
         }
         assertNotNull(controller.pendingConfirmation());
         assertEquals("confirm.tool", controller.pendingConfirmation().toolName());
+        assertTrue(controller.pendingConfirmation().allowSession());
         controller.resolveConfirmation(ConfirmationResult.DENY);
         while (controller.isRunning() && System.nanoTime() < deadline) {
             Thread.sleep(10);
@@ -377,5 +378,95 @@ class KeiChatControllerTest {
         assertEquals("m3", thirdRequest.get(5).content());
         exec2.shutdown();
         assertTrue(exec2.awaitTermination(2, TimeUnit.SECONDS));
+    }
+
+    private static KeiTool playTool(String name, PermissionLevel permission, boolean confirm,
+                                    java.util.function.Function<JsonObject, ToolResult> fn) {
+        return new KeiTool() {
+            @Override public String name() { return name; }
+            @Override public String description() { return "test " + name; }
+            @Override public JsonObject inputSchema() { return new JsonObject(); }
+            @Override public PermissionLevel permission() { return permission; }
+            @Override public boolean requiresConfirmation() { return confirm; }
+            @Override public ToolResult execute(JsonObject args) { return fn.apply(args); }
+        };
+    }
+
+    @Test
+    void operatorConfirmationDoesNotAllowSession(@TempDir Path dir) throws Exception {
+        FakeModel model = new FakeModel()
+                .then(new ModelResponse(null, List.of(new ToolCall("c1", "op.tool", "{}"))))
+                .then(new ModelResponse(null, List.of(new ToolCall("c2", "op.tool", "{}"))))
+                .then(new ModelResponse("done", List.of()));
+        AtomicInteger executions = new AtomicInteger();
+        ExecutorService exec = preparedExecutor();
+        ToolRegistry registry = new ToolRegistry(dir.resolve("audit"),
+                (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.DENY), 8000);
+        registry.register(playTool("op.tool", PermissionLevel.OPERATOR, true, args -> {
+            executions.incrementAndGet();
+            return ToolResult.ok(new JsonPrimitive("ok"));
+        }));
+        KeiChatController controller = new KeiChatController(model, new SessionStore(dir.resolve("chats")), registry, exec,
+                3, () -> "sk-test", () -> PermissionLevel.OPERATOR);
+        registry.setConfirmationHandler(controller);
+
+        controller.send("first");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (controller.pendingConfirmation() == null && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertNotNull(controller.pendingConfirmation());
+        assertFalse(controller.pendingConfirmation().allowSession());
+        controller.resolveConfirmation(ConfirmationResult.ALLOW_SESSION);
+        while (controller.isRunning() && executions.get() < 1 && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        while (controller.isRunning() && controller.pendingConfirmation() == null && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertNotNull(controller.pendingConfirmation());
+        assertFalse(controller.pendingConfirmation().allowSession());
+        controller.resolveConfirmation(ConfirmationResult.ALLOW_ONCE);
+        awaitIdle(controller, exec);
+        assertEquals(2, executions.get());
+        assertEquals(3, model.requests.size());
+    }
+
+    @Test
+    void permissionSupplierIsReadAtToolTime(@TempDir Path dir) throws Exception {
+        FakeModel model = new FakeModel()
+                .then(new ModelResponse(null, List.of(new ToolCall("c1", "play.tool", "{}"))))
+                .then(new ModelResponse("first done", List.of()))
+                .then(new ModelResponse(null, List.of(new ToolCall("c2", "play.tool", "{}"))))
+                .then(new ModelResponse("second done", List.of()));
+        AtomicInteger executions = new AtomicInteger();
+        ExecutorService exec = preparedExecutor();
+        ToolRegistry registry = new ToolRegistry(dir.resolve("audit"),
+                (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE), 8000);
+        registry.register(playTool("play.tool", PermissionLevel.PLAY, false, args -> {
+            executions.incrementAndGet();
+            return ToolResult.ok(new JsonPrimitive("ok"));
+        }));
+        AtomicReference<PermissionLevel> permission = new AtomicReference<>(PermissionLevel.PLAY);
+        KeiChatController controller = new KeiChatController(model, new SessionStore(dir.resolve("chats")), registry, exec,
+                3, () -> "sk-test", permission::get);
+        registry.setConfirmationHandler(controller);
+
+        controller.send("first");
+        awaitIdle(controller, exec);
+        assertEquals(1, executions.get());
+        assertTrue(controller.messages().stream().anyMatch(m -> "first done".equals(m.content())));
+
+        permission.set(PermissionLevel.OBSERVE);
+        // Prepared executor is shut down after awaitIdle, so use a fresh controller for the second turn.
+        ExecutorService exec2 = preparedExecutor();
+        KeiChatController controller2 = new KeiChatController(model, new SessionStore(dir.resolve("chats")), registry, exec2,
+                3, () -> "sk-test", permission::get);
+        registry.setConfirmationHandler(controller2);
+        controller2.send("second");
+        awaitIdle(controller2, exec2);
+        assertEquals(1, executions.get());
+        assertTrue(controller2.messages().stream().anyMatch(m -> "tool".equals(m.role()) && m.content().contains("error")));
+        assertTrue(controller2.messages().stream().anyMatch(m -> "second done".equals(m.content())));
     }
 }

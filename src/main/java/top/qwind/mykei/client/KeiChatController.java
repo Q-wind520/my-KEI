@@ -27,17 +27,20 @@ import top.qwind.mykei.tool.ToolRegistry;
 import top.qwind.mykei.tool.ToolResult;
 
 public final class KeiChatController implements ConfirmationHandler {
-    public record ConfirmationPrompt(String toolName, String summary) {
+    public record ConfirmationPrompt(String toolName, String summary, boolean allowSession) {
     }
 
     private static final class PendingRequest {
         final String toolName;
         final String summary;
+        final boolean allowSession;
         final CompletableFuture<ConfirmationResult> future;
 
-        PendingRequest(String toolName, String summary, CompletableFuture<ConfirmationResult> future) {
+        PendingRequest(String toolName, String summary, boolean allowSession,
+                       CompletableFuture<ConfirmationResult> future) {
             this.toolName = toolName;
             this.summary = summary;
+            this.allowSession = allowSession;
             this.future = future;
         }
     }
@@ -47,6 +50,7 @@ public final class KeiChatController implements ConfirmationHandler {
     private final Executor executor;
     private final AgentRuntime runtime;
     private final Supplier<String> apiKeySupplier;
+    private final Supplier<PermissionLevel> permissionSupplier;
 
     private final List<ChatSession> sessions = new ArrayList<>();
     private final Map<String, KeiMetricsTracker> metricsBySession = new HashMap<>();
@@ -62,15 +66,22 @@ public final class KeiChatController implements ConfirmationHandler {
 
     public KeiChatController(ChatModel model, SessionStore store, ToolRegistry registry, Executor executor,
                              int maxToolRounds, String apiKey) {
-        this(model, store, registry, executor, maxToolRounds, () -> apiKey);
+        this(model, store, registry, executor, maxToolRounds, () -> apiKey, () -> PermissionLevel.OBSERVE);
     }
 
     public KeiChatController(ChatModel model, SessionStore store, ToolRegistry registry, Executor executor,
                              int maxToolRounds, Supplier<String> apiKeySupplier) {
+        this(model, store, registry, executor, maxToolRounds, apiKeySupplier, () -> PermissionLevel.OBSERVE);
+    }
+
+    public KeiChatController(ChatModel model, SessionStore store, ToolRegistry registry, Executor executor,
+                             int maxToolRounds, Supplier<String> apiKeySupplier,
+                             Supplier<PermissionLevel> permissionSupplier) {
         this.store = store;
         this.registry = registry;
         this.executor = executor;
         this.apiKeySupplier = apiKeySupplier == null ? () -> "" : apiKeySupplier;
+        this.permissionSupplier = permissionSupplier == null ? () -> PermissionLevel.OBSERVE : permissionSupplier;
         this.runtime = new AgentRuntime(model, registry, maxToolRounds, KeiPrompt.systemPrompt());
         this.sessions.addAll(store.list());
         if (this.sessions.isEmpty()) {
@@ -149,31 +160,43 @@ public final class KeiChatController implements ConfirmationHandler {
             pending = null;
             activity = null;
         }
-        return pending == null ? null : new ConfirmationPrompt(pending.toolName, pending.summary);
+        return pending == null ? null : new ConfirmationPrompt(pending.toolName, pending.summary, pending.allowSession);
     }
 
     public void resolveConfirmation(ConfirmationResult decision) {
         CompletableFuture<ConfirmationResult> future;
+        boolean allowSession;
         synchronized (this) {
             if (pending == null) {
                 return;
             }
             future = pending.future;
+            allowSession = pending.allowSession;
             pending = null;
             activity = null;
         }
-        future.complete(decision == null ? ConfirmationResult.DENY : decision);
+        ConfirmationResult resolved = decision == null ? ConfirmationResult.DENY : decision;
+        if (resolved == ConfirmationResult.ALLOW_SESSION && !allowSession) {
+            resolved = ConfirmationResult.ALLOW_ONCE;
+        }
+        future.complete(resolved);
     }
 
     @Override
     public CompletableFuture<ConfirmationResult> confirm(String toolName, JsonObject args, String summary) {
+        return confirm(toolName, args, summary, true);
+    }
+
+    @Override
+    public CompletableFuture<ConfirmationResult> confirm(String toolName, JsonObject args, String summary,
+                                                         boolean allowSession) {
         CompletableFuture<ConfirmationResult> future = new CompletableFuture<>();
         synchronized (this) {
             if (!running || stopping || (currentCancel != null && currentCancel.get())) {
                 future.complete(ConfirmationResult.DENY);
                 return future;
             }
-            pending = new PendingRequest(toolName, summary == null ? "" : summary, future);
+            pending = new PendingRequest(toolName, summary == null ? "" : summary, allowSession, future);
             activity = toolName;
         }
         return future;
@@ -322,7 +345,7 @@ public final class KeiChatController implements ConfirmationHandler {
                     }
                 }
             };
-            AgentTurnResult result = runtime.run(historyRef, question, PermissionLevel.OBSERVE, cancel, listener);
+            AgentTurnResult result = runtime.run(historyRef, question, permissionSupplier, cancel, listener);
             synchronized (this) {
                 if (sessionRef == current) {
                     long now = System.currentTimeMillis();

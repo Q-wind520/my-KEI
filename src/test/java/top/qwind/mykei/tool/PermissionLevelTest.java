@@ -14,6 +14,14 @@ class PermissionLevelTest {
     }
 
     @Test
+    void parseOrDefaultFallsBackForUnknownValues() {
+        assertEquals(PermissionLevel.PLAY, PermissionLevel.parseOrDefault("play", PermissionLevel.OBSERVE));
+        assertEquals(PermissionLevel.OBSERVE, PermissionLevel.parseOrDefault("bogus", PermissionLevel.OBSERVE));
+        assertEquals(PermissionLevel.OBSERVE, PermissionLevel.parseOrDefault(null, PermissionLevel.OBSERVE));
+        assertEquals(PermissionLevel.OPERATOR, PermissionLevel.parseOrDefault("OPERATOR", PermissionLevel.OPERATOR));
+    }
+
+    @Test
     void rejectsUnknownAndNonLowercaseIds() {
         assertEquals(Optional.empty(), PermissionLevel.fromId("PLAY"));
         assertEquals(Optional.empty(), PermissionLevel.fromId("op"));

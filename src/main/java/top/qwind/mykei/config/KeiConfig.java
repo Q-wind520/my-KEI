@@ -130,6 +130,10 @@ public final class KeiConfig {
         return DEFAULT_PERMISSION_VALUE.get();
     }
 
+    public static PermissionLevel permissionLevel() {
+        return PermissionLevel.parseOrDefault(DEFAULT_PERMISSION_VALUE.get(), PermissionLevel.OBSERVE);
+    }
+
     public static boolean confirmWrites() {
         return CONFIRM_WRITES.get();
     }
@@ -178,6 +182,19 @@ public final class KeiConfig {
         API_URL.set(url);
         API_KEY.set(apiKey == null ? "" : apiKey.trim());
         MODEL.set(modelName);
+        save();
+    }
+
+    public static void updatePermission(String level) {
+        if (!PermissionLevel.isValidId(level)) {
+            throw new IllegalArgumentException("Invalid permission level: " + level);
+        }
+        DEFAULT_PERMISSION_VALUE.set(level);
+        save();
+    }
+
+    public static void updateConfirmWrites(boolean value) {
+        CONFIRM_WRITES.set(value);
         save();
     }
 

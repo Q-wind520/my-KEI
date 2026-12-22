@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import top.qwind.mykei.tool.PermissionLevel;
 import top.qwind.mykei.tool.ToolRegistry;
 import top.qwind.mykei.tool.ToolResult;
@@ -25,6 +26,12 @@ public final class AgentRuntime {
     }
 
     public AgentTurnResult run(List<AgentMessage> history, String userMessage, PermissionLevel permission,
+                               AtomicBoolean cancelled, AgentListener listener) {
+        return run(history, userMessage, () -> permission, cancelled, listener);
+    }
+
+    public AgentTurnResult run(List<AgentMessage> history, String userMessage,
+                               Supplier<PermissionLevel> permissionSupplier,
                                AtomicBoolean cancelled, AgentListener listener) {
         AgentListener events = listener == null ? AgentListener.NOOP : listener;
         long turnStart = System.nanoTime();
@@ -95,7 +102,7 @@ public final class AgentRuntime {
                         return cancelledMetrics(turnStart, firstResponseMs, modelCalls, totalUsage, totalModelNs);
                     }
                     notifyToolCall(events, call);
-                    ToolResult result = executeTool(call, permission, cancelled);
+                    ToolResult result = executeTool(call, permissionSupplier, cancelled);
                     trace.add(call.name());
                     working.add(AgentMessage.tool(call.id(), call.name(), result.toJson()));
                     if (result.images() != null && !result.images().isEmpty()) {
@@ -142,7 +149,7 @@ public final class AgentRuntime {
                 usage, modelNs / 1_000_000L);
     }
 
-    private ToolResult executeTool(ToolCall call, PermissionLevel permission, AtomicBoolean cancelled) {
+    private ToolResult executeTool(ToolCall call, Supplier<PermissionLevel> permissionSupplier, AtomicBoolean cancelled) {
         String raw = call.argumentsJson();
         JsonObject args;
         if (raw == null || raw.isBlank()) {
@@ -158,6 +165,7 @@ public final class AgentRuntime {
                 return ToolResult.error("工具参数不是有效 JSON: " + e.getMessage());
             }
         }
+        PermissionLevel permission = permissionSupplier == null ? null : permissionSupplier.get();
         return registry.execute(call.name(), args, permission, () -> isCancelled(cancelled));
     }
 

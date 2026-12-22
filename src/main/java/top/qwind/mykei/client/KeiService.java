@@ -54,6 +54,14 @@ public final class KeiService {
         controller = null;
     }
 
+    public static synchronized boolean stopActive() {
+        if (controller == null) {
+            return false;
+        }
+        controller.stop();
+        return true;
+    }
+
     private static KeiChatController create() {
         Path gameDir = FMLPaths.GAMEDIR.get();
         Path configDir = FMLPaths.CONFIGDIR.get();
@@ -63,6 +71,7 @@ public final class KeiService {
                 gameDir.resolve("mykei").resolve("audit"),
                 ConfirmationHandler.denyAll(),
                 KeiConfig.maxToolResultChars(),
+                KeiConfig::confirmWrites,
                 apiKey);
 
         GameQueries queries = new MinecraftGameQueries(gameDir);
@@ -110,7 +119,8 @@ public final class KeiService {
                     return thread;
                 }),
                 KeiConfig.maxToolRounds(),
-                () -> KeiConfig.apiKey());
+                () -> KeiConfig.apiKey(),
+                KeiConfig::permissionLevel);
         registry.setConfirmationHandler(created);
         return created;
     }

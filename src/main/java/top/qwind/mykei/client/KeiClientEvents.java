@@ -23,10 +23,15 @@ public final class KeiClientEvents {
 
     @SubscribeEvent
     public static void onRegisterClientCommands(RegisterClientCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("kei").executes(ctx -> {
-            requestOpen();
-            return 1;
-        }));
+        event.getDispatcher().register(Commands.literal("kei")
+                .executes(ctx -> {
+                    requestOpen();
+                    return 1;
+                })
+                .then(Commands.literal("stop").executes(ctx -> {
+                    KeiService.stopActive();
+                    return 1;
+                })));
         MyKeiMod.LOGGER.info("Registered client command /kei");
     }
 

@@ -268,4 +268,37 @@ class AgentRuntimeTest {
         assertNotNull(result.error());
         assertTrue(model.requests.isEmpty());
     }
+
+    @Test
+    void permissionSupplierResolvedForEachToolCall(@TempDir Path dir) {
+        java.util.concurrent.atomic.AtomicReference<PermissionLevel> permission =
+                new java.util.concurrent.atomic.AtomicReference<>(PermissionLevel.PLAY);
+        AtomicInteger executions = new AtomicInteger();
+        KeiTool write = new KeiTool() {
+            @Override public String name() { return "write"; }
+            @Override public String description() { return "write"; }
+            @Override public JsonObject inputSchema() { return new JsonObject(); }
+            @Override public PermissionLevel permission() { return PermissionLevel.PLAY; }
+            @Override public ToolResult execute(JsonObject args) {
+                executions.incrementAndGet();
+                permission.set(PermissionLevel.OBSERVE);
+                return ToolResult.ok(new JsonPrimitive("written"));
+            }
+        };
+        FakeModel model = new FakeModel()
+                .then(new ModelResponse(null, List.of(
+                        new ToolCall("c1", "write", "{}"),
+                        new ToolCall("c2", "write", "{}"))))
+                .then(new ModelResponse("done", List.of()));
+        ToolRegistry registry = registry(dir, write);
+        AgentRuntime runtime = new AgentRuntime(model, registry, 3, "sys");
+        AgentTurnResult result = runtime.run(List.of(), "q", permission::get, new AtomicBoolean(false), null);
+        assertNull(result.error());
+        assertEquals(1, executions.get());
+        List<AgentMessage> second = model.requests.get(1);
+        List<AgentMessage> toolMessages = second.stream().filter(m -> m.role() == AgentMessage.Role.TOOL).toList();
+        assertEquals(2, toolMessages.size());
+        assertTrue(toolMessages.get(0).content().contains("written"));
+        assertTrue(toolMessages.get(1).content().toLowerCase().contains("permission"));
+    }
 }

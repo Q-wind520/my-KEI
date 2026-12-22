@@ -32,4 +32,8 @@ public enum PermissionLevel {
     public static boolean isValidId(String raw) {
         return fromId(raw).isPresent();
     }
+
+    public static PermissionLevel parseOrDefault(String raw, PermissionLevel fallback) {
+        return fromId(raw).orElse(fallback);
+    }
 }
