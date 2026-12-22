@@ -232,7 +232,8 @@ side (client/server/both), mutating (bool), timeout, execute(args, ctx) -> resul
 - **模拟键鼠**：`InputSimulator` + `InputActions`/`InputSimulationState`/`KeyNames`；`input.mouse_move`、`input.click`、`input.key`、`input.scroll`、`input.text`（PLAY/逐次确认）。仅操作非 KEI Screen（否则拒绝）；容器界面点击直接经 `MultiPlayerGameMode.handleInventoryMouseClick` 走原版客户端预测+发包（支持拿起/放下/交换等槽位操作），普通界面调用 Screen 输入处理；`input.click` 的按下/释放跨相邻客户端 tick 并在 `KeiClientEvents` 处理 pending release；合成按下状态记录，取消/异常/回合结束/停止释放（`releaseAll`）。
 - **回退会话与恢复**：`FallbackSession` 纯状态机；客户端 tick 跟踪从 KEI Screen 打开非 KEI Screen 时开始回退会话，关闭界面且回合结束/空闲后自动重新打开 KEI OS（若之前 KEI 打开）；玩家停止/超时/手动切回 KEI 时清理；`ClientActionGate` 在 overlay 可见、回退界面会话或 KEI Screen 打开时允许写操作，无 Screen 时打开 KEI OS，其它非回退界面返回 false 不抢屏。
 - 提示词加入回退优先级规则（仅直接工具不支持时用 gui.screen/input.*，操作后复查，绝不操作 KEI OS，失败让玩家手动处理）；发布产物与测试统计更新。
-- 已知边界：`input.scroll`/`input.text` 目前仅 fake 单测覆盖，未实机验证；模组自定义 Screen 的控件/槽位兼容性为尽力而为，失败时提示玩家手动操作；合成台 GUI 理论走回退（容器/按钮点击已实机验证）。
+- 审查加固（2026-12-22，整分支审查后）：`WebSearchTool.alwaysConfirm()` 保证 `web.search` 在 `confirmWrites=false`/operator 下仍按 ALWAYS 策略确认且不归类为写操作；`ServerBlockActions` 通过 `server.execute` 做取消清理（不受工作线程 interrupt 与暂停门禁影响），取消时 `stopUsingItem()`、发送 ABORT、取消 scheduler future、`ItemUseTool` 返回 Cancelled，并用 `BlockBreakGuard` 监听被取消的 `BlockEvent.BreakEvent` 快速报错（`getDestroyProgress<=0` 在开始时拒绝）；`MinecraftForgeConfigAccess` 拒绝且不列出 `mykei` 配置（`config.write` forge 模式无法改 `mykei-client.toml`）；调用确认前先检查 `ActionGate.ensureWritableVisible()`，避免确认后因可见性不一致拒绝；`settings.get`/`config.list` 增加过滤/分页/字符预算（`catalogTotal/catalogOffset/nextOffset` 与 `total/offset/configs/nextOffset/entriesTruncated`），在默认 8000 字符限制下保持合法 JSON；确认卡片按内容多行换行并动态增高、聊天裁剪到卡片上方，操作 HUD 改在 `ScreenEvent.Render.Post` 绘制（截图仍先于 HUD/覆盖层）；关闭 KEI OS/Esc 会取消 pending 确认（DENY）并停止动作，UI 停止按钮走 `KeiService.stopActive()`；回退中输入/关闭会用 `expectedScreen` 检测手动切换并重置（不抢焦点），工具活动时间窗触发回退会话（不把设置页链接等误判为回退），合成/真实键鼠输入可中断回退中的动作；请求指定方块面时要求该面是视线首次到达的面；`OptionsAccess.keybindConflicts` 返回冲突绑定提示；日志/配置/审计/预览使用动态 API Key 脱敏；服务器停止时取消挂起的 scheduler/bridge 等待。
+- 已知边界：`input.scroll`/`input.text` 目前仅 fake 单测覆盖，未实机验证；容器 `input.click` 走 PICKUP 语义（未支持 Shift 快速移动/拖拽/模组自定义 `slotClicked` 覆盖），`input.mouse_move` 对原版普通控件 hover 可能只在下一次点击/渲染更新；模组自定义 Screen 的控件/槽位兼容性为尽力而为，失败时提示玩家手动操作；合成台 GUI 理论走回退（容器/按钮点击已实机验证）。
 
 ### 5.9 MCP-ready（后续阶段）
 
@@ -296,5 +297,5 @@ Java 包名已确认为 `top.qwind.mykei`。
 | 脚本 | Rhino 沙箱 JS，仅白名单工具 API |
 | 全能底座（Plan 1） | 已实现（2026-12-22）：权限设置页、operator 逐次确认、`/kei stop`、动作 HUD/取消、private singleplayer `command.run`（permission 4）、`settings.get/set/rollback`、`config.list/write`（Forge + raw 配置，备份/回滚/敏感保护）；147 单测 + my-KEI-Test 实机验证 |
 | 直接交互（Plan 2） | 已实现（2026-12-22）：`block.use/mine`、`item.use`、`entity.interact/attack`、`inventory.select/move`、`container.read/take/put`、`chat.send` + `world.scan` entityId + 槽位统一；每 tick 调度/触及/视线/取消；167 单测 + my-KEI-Test 实机验证 block.mine/container/inventory/chat 与视角不变 |
-| 回退层（Plan 3） | 已实现（2026-12-22）：确认覆盖层（不替换目标界面、拦截输入/吞掉 release）、结构化 `gui.screen`、`screen.screenshot(include_screen)`、`input.mouse_move/click/key/scroll/text`、`FallbackSession` 自动恢复；184 单测 + 实机验证箱子 GUI 读屏/截图/点击移动物品/Esc 关闭与恢复 |
-| 当前阶段 | M0–M2 + 全能三阶段（Plan 1 命令/设置、Plan 2 直接交互、Plan 3 回退层）均已实现并验证；后续可做 Monifactory 兼容性冒烟与文档/发布 |
+| 回退层（Plan 3） | 已实现（2026-12-22）：确认覆盖层（不替换目标界面、拦截输入/吞掉 release）、结构化 `gui.screen`、`screen.screenshot(include_screen)`、`input.mouse_move/click/key/scroll/text`、`FallbackSession` 自动恢复；整分支审查发现的取消/确认/可见性/分页/HUD/长确认卡/隐藏面等问题已修复并补测 |
+| 当前阶段 | M0–M2 + 全能三阶段（Plan 1 命令/设置、Plan 2 直接交互、Plan 3 回退层）均已实现并通过 194 个单测与多轮实机验证；整分支审查问题已修复；后续可做 Monifactory 兼容性冒烟与发布 |
