@@ -154,20 +154,25 @@ public final class MinecraftGameQueries implements GameQueries {
                 JsonObject item = itemSummary(stack);
                 if (item != null) {
                     item.addProperty("slot", i);
+                    item.addProperty("region", i <= 8 ? "hotbar" : "main");
                     items.add(item);
                 }
             }
-            int slot = 36;
-            for (ItemStack stack : player.getArmorSlots()) {
+            int[] armorSlots = {36, 37, 38, 39};
+            int[] armorIndices = {3, 2, 1, 0};
+            for (int i = 0; i < armorSlots.length; i++) {
+                ItemStack stack = player.getInventory().getArmor(armorIndices[i]);
                 JsonObject item = itemSummary(stack);
                 if (item != null) {
-                    item.addProperty("slot", "armor");
+                    item.addProperty("slot", armorSlots[i]);
+                    item.addProperty("region", "armor");
                     items.add(item);
                 }
             }
-            JsonObject offhand = itemSummary(player.getOffhandItem());
+            JsonObject offhand = itemSummary(player.getInventory().offhand.get(0));
             if (offhand != null) {
-                offhand.addProperty("slot", "offhand");
+                offhand.addProperty("slot", 40);
+                offhand.addProperty("region", "offhand");
                 items.add(offhand);
             }
             out.add("items", items);
