@@ -7,26 +7,50 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import top.qwind.mykei.agent.ToolSchema;
+import top.qwind.mykei.config.SecretRedactor;
 
 public final class ToolRegistry {
+    private enum ConfirmationMode {
+        NONE, MUTATING, ALWAYS
+    }
+
     private final AuditLogger audit;
     private volatile ConfirmationHandler confirmation;
     private final int maxResultChars;
+    private final java.util.function.BooleanSupplier confirmWrites;
+    private final List<String> secrets;
     private final Map<String, KeiTool> tools = new LinkedHashMap<>();
     private final Set<String> sessionApproved = new HashSet<>();
 
     public ToolRegistry(Path auditDir, ConfirmationHandler confirmation, int maxResultChars, String... secrets) {
+        this(auditDir, confirmation, maxResultChars, () -> true, secrets);
+    }
+
+    public ToolRegistry(Path auditDir, ConfirmationHandler confirmation, int maxResultChars,
+                        java.util.function.BooleanSupplier confirmWrites, String... secrets) {
         this.audit = new AuditLogger(auditDir, secrets);
         this.confirmation = confirmation == null ? ConfirmationHandler.denyAll() : confirmation;
         this.maxResultChars = Math.max(1, maxResultChars);
+        this.confirmWrites = confirmWrites == null ? () -> true : confirmWrites;
+        List<String> collected = new ArrayList<>();
+        if (secrets != null) {
+            for (String secret : secrets) {
+                if (secret != null && !secret.isEmpty()) {
+                    collected.add(secret);
+                }
+            }
+        }
+        this.secrets = List.copyOf(collected);
     }
 
     public void setConfirmationHandler(ConfirmationHandler confirmation) {
@@ -71,8 +95,12 @@ public final class ToolRegistry {
 
         boolean confirmed = false;
         ToolResult result;
+        String preview = "";
         try {
             KeiTool tool = name == null ? null : tools.get(name);
+            if (tool != null) {
+                preview = sanitizePreview(tool, safeArgs);
+            }
             if (cancel.getAsBoolean()) {
                 result = ToolResult.error("Cancelled");
             } else if (tool == null) {
@@ -81,12 +109,14 @@ public final class ToolRegistry {
                 result = ToolResult.error("Permission denied: " + tool.name() + " requires "
                         + tool.permission().id() + ", current is " + (permission == null ? "none" : permission.id()));
             } else {
+                ConfirmationMode mode = modeOf(tool);
                 ConfirmationResult decision = ConfirmationResult.ALLOW_ONCE;
-                boolean needed = tool.requiresConfirmation() && !sessionApproved.contains(tool.name());
+                boolean needed = needsConfirmation(mode, permission, tool.name());
                 if (needed) {
-                    decision = askConfirmation(tool, safeArgs);
+                    boolean allowSession = !(mode == ConfirmationMode.MUTATING && permission == PermissionLevel.OPERATOR);
+                    decision = askConfirmation(tool, safeArgs, preview, allowSession);
                     confirmed = decision != ConfirmationResult.DENY;
-                    if (decision == ConfirmationResult.ALLOW_SESSION) {
+                    if (decision == ConfirmationResult.ALLOW_SESSION && allowSession) {
                         sessionApproved.add(tool.name());
                     }
                 }
@@ -105,6 +135,7 @@ public final class ToolRegistry {
             result = ToolResult.error("Tool dispatcher failed: " + safeMessage(t));
         }
 
+        auditEntry.addProperty("preview", preview);
         auditEntry.addProperty("confirmed", confirmed);
         auditEntry.addProperty("ok", result.ok());
         auditEntry.addProperty("durationMs", (System.nanoTime() - startNanos) / 1_000_000L);
@@ -115,15 +146,50 @@ public final class ToolRegistry {
         return result;
     }
 
-    private ConfirmationResult askConfirmation(KeiTool tool, JsonObject args) {
+    private static ConfirmationMode modeOf(KeiTool tool) {
+        if (tool.alwaysConfirm()) {
+            return ConfirmationMode.ALWAYS;
+        }
+        if (tool.requiresConfirmation()) {
+            return ConfirmationMode.MUTATING;
+        }
+        return ConfirmationMode.NONE;
+    }
+
+    private boolean needsConfirmation(ConfirmationMode mode, PermissionLevel permission, String toolName) {
+        if (mode == ConfirmationMode.NONE) {
+            return false;
+        }
+        if (mode == ConfirmationMode.ALWAYS) {
+            return !sessionApproved.contains(toolName);
+        }
+        if (permission == PermissionLevel.OPERATOR) {
+            return true;
+        }
+        if (!confirmWrites.getAsBoolean()) {
+            return false;
+        }
+        return !sessionApproved.contains(toolName);
+    }
+
+    private String sanitizePreview(KeiTool tool, JsonObject args) {
+        String raw;
         try {
-            String argsText = args == null ? "{}" : args.toString();
-            if (argsText.length() > 300) {
-                argsText = argsText.substring(0, 300) + "...";
-            }
-            String summary = "Run " + tool.name() + " with " + argsText;
+            raw = tool.preview(args);
+        } catch (RuntimeException e) {
+            raw = "Run " + tool.name() + " with " + (args == null ? "{}" : args.toString());
+        }
+        if (raw == null) {
+            raw = "";
+        }
+        String redacted = SecretRedactor.redactAll(raw, secrets);
+        return redacted.length() > 500 ? redacted.substring(0, 500) : redacted;
+    }
+
+    private ConfirmationResult askConfirmation(KeiTool tool, JsonObject args, String summary, boolean allowSession) {
+        try {
             CompletableFuture<ConfirmationResult> future = confirmation.confirm(
-                    tool.name(), args == null ? new JsonObject() : args, summary);
+                    tool.name(), args == null ? new JsonObject() : args, summary, allowSession);
             if (future == null) {
                 return ConfirmationResult.DENY;
             }

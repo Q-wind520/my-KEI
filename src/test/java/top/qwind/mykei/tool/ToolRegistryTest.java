@@ -155,6 +155,105 @@ class ToolRegistryTest {
         assertFalse(executed.get());
     }
 
+    private static KeiTool policyTool(String name, PermissionLevel permission, boolean confirm, boolean alwaysConfirm,
+                                      String preview, java.util.function.Function<JsonObject, ToolResult> fn) {
+        return new KeiTool() {
+            @Override public String name() { return name; }
+            @Override public String description() { return "desc " + name; }
+            @Override public JsonObject inputSchema() { JsonObject o = new JsonObject(); o.addProperty("type", "object"); return o; }
+            @Override public PermissionLevel permission() { return permission; }
+            @Override public boolean requiresConfirmation() { return confirm; }
+            @Override public boolean alwaysConfirm() { return alwaysConfirm; }
+            @Override public String preview(JsonObject args) { return preview == null ? KeiTool.super.preview(args) : preview; }
+            @Override public ToolResult execute(JsonObject args) { return fn.apply(args); }
+        };
+    }
+
+    @Test
+    void operatorToolsAlwaysConfirmAndIgnoreSessionAndConfirmWrites(@TempDir Path dir) {
+        AtomicInteger confirmations = new AtomicInteger();
+        AtomicInteger executes = new AtomicInteger();
+        AtomicBoolean confirmWrites = new AtomicBoolean(false);
+        ToolRegistry registry = new ToolRegistry(dir, (n, a, s) -> {
+            confirmations.incrementAndGet();
+            return CompletableFuture.completedFuture(ConfirmationResult.ALLOW_SESSION);
+        }, 8000, confirmWrites::get);
+        registry.register(policyTool("op.tool", PermissionLevel.OPERATOR, true, false, null,
+                args -> { executes.incrementAndGet(); return ToolResult.ok(new JsonPrimitive("ok")); }));
+        assertTrue(registry.execute("op.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
+        assertTrue(registry.execute("op.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
+        assertEquals(2, confirmations.get());
+        assertEquals(2, executes.get());
+    }
+
+    @Test
+    void webSearchStyleAlwaysConfirmSurvivesConfirmWritesFalse(@TempDir Path dir) {
+        AtomicInteger confirmations = new AtomicInteger();
+        AtomicBoolean confirmWrites = new AtomicBoolean(false);
+        ToolRegistry registry = new ToolRegistry(dir, (n, a, s) -> {
+            confirmations.incrementAndGet();
+            return CompletableFuture.completedFuture(ConfirmationResult.ALLOW_SESSION);
+        }, 8000, confirmWrites::get);
+        registry.register(policyTool("web.search", PermissionLevel.OBSERVE, true, true, null,
+                args -> ToolResult.ok(new JsonPrimitive("ok"))));
+        assertTrue(registry.execute("web.search", new JsonObject(), PermissionLevel.OBSERVE).ok());
+        assertTrue(registry.execute("web.search", new JsonObject(), PermissionLevel.OBSERVE).ok());
+        assertEquals(1, confirmations.get());
+    }
+
+    @Test
+    void playMutatingSkippedWhenConfirmWritesFalse(@TempDir Path dir) {
+        AtomicInteger confirmations = new AtomicInteger();
+        AtomicBoolean confirmWrites = new AtomicBoolean(false);
+        ToolRegistry registry = new ToolRegistry(dir, (n, a, s) -> {
+            confirmations.incrementAndGet();
+            return CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE);
+        }, 8000, confirmWrites::get);
+        registry.register(policyTool("play.tool", PermissionLevel.PLAY, true, false, null,
+                args -> ToolResult.ok(new JsonPrimitive("ok"))));
+        assertTrue(registry.execute("play.tool", new JsonObject(), PermissionLevel.PLAY).ok());
+        assertEquals(0, confirmations.get());
+    }
+
+    @Test
+    void playMutatingAllowsSessionApproval(@TempDir Path dir) {
+        AtomicInteger confirmations = new AtomicInteger();
+        AtomicBoolean confirmWrites = new AtomicBoolean(true);
+        ToolRegistry registry = new ToolRegistry(dir, (n, a, s) -> {
+            confirmations.incrementAndGet();
+            return CompletableFuture.completedFuture(ConfirmationResult.ALLOW_SESSION);
+        }, 8000, confirmWrites::get);
+        registry.register(policyTool("play.tool", PermissionLevel.PLAY, true, false, null,
+                args -> ToolResult.ok(new JsonPrimitive("ok"))));
+        assertTrue(registry.execute("play.tool", new JsonObject(), PermissionLevel.PLAY).ok());
+        assertTrue(registry.execute("play.tool", new JsonObject(), PermissionLevel.PLAY).ok());
+        assertEquals(1, confirmations.get());
+        registry.clearSessionApprovals();
+        assertTrue(registry.execute("play.tool", new JsonObject(), PermissionLevel.PLAY).ok());
+        assertEquals(2, confirmations.get());
+    }
+
+    @Test
+    void previewRedactsSecretsInSummaryAndAudit(@TempDir Path dir) throws Exception {
+        AtomicReference<String> summaryRef = new AtomicReference<>();
+        ToolRegistry registry = new ToolRegistry(dir, (n, a, s) -> {
+            summaryRef.set(s);
+            return CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE);
+        }, 8000, () -> true, "sk-live-123");
+        registry.register(policyTool("secret.tool", PermissionLevel.OPERATOR, true, false,
+                "run /give secret sk-live-123", args -> ToolResult.ok(new JsonPrimitive("ok"))));
+        assertTrue(registry.execute("secret.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
+        assertNotNull(summaryRef.get());
+        assertTrue(summaryRef.get().contains("run /give"));
+        assertFalse(summaryRef.get().contains("sk-live-123"));
+        assertTrue(summaryRef.get().contains("***"));
+        JsonObject audit = JsonParser.parseString(lastAuditLine(dir)).getAsJsonObject();
+        assertTrue(audit.has("preview"));
+        assertTrue(audit.get("preview").getAsString().contains("run /give"));
+        assertFalse(audit.get("preview").getAsString().contains("sk-live-123"));
+        assertTrue(audit.get("preview").getAsString().contains("***"));
+    }
+
     @Test
     void oversizedErrorIsTruncatedWithoutDuplication(@TempDir Path dir) {
         ToolRegistry registry = new ToolRegistry(dir, (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE), 50);

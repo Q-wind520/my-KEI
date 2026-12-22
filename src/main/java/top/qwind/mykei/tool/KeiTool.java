@@ -15,5 +15,18 @@ public interface KeiTool {
         return false;
     }
 
+    default boolean alwaysConfirm() {
+        return false;
+    }
+
+    default boolean mutating() {
+        return requiresConfirmation() && !alwaysConfirm();
+    }
+
+    default String preview(JsonObject args) {
+        String text = "Run " + name() + " with " + (args == null ? "{}" : args.toString());
+        return text.length() > 300 ? text.substring(0, 300) + "..." : text;
+    }
+
     ToolResult execute(JsonObject args) throws Exception;
 }
