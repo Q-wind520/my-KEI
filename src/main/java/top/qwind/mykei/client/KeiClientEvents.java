@@ -6,6 +6,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
+import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -42,6 +43,53 @@ public final class KeiClientEvents {
     public static void onRenderGuiPost(RenderGuiEvent.Post event) {
         ScreenCaptureService.onRenderGuiPost(event);
         KeiActionHud.render(event.getGuiGraphics(), Minecraft.getInstance().getWindow().getGuiScaledWidth());
+    }
+
+    @SubscribeEvent
+    public static void onScreenRenderPost(ScreenEvent.Render.Post event) {
+        KeiConfirmationOverlay.onScreenRenderPost(event);
+    }
+
+    @SubscribeEvent
+    public static void onOverlayMousePressed(ScreenEvent.MouseButtonPressed.Pre event) {
+        if (KeiConfirmationOverlay.handleMousePressed(event.getMouseX(), event.getMouseY(), event.getButton())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOverlayMouseReleased(ScreenEvent.MouseButtonReleased.Pre event) {
+        if (KeiConfirmationOverlay.isShowingOverlay()) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOverlayKeyPressed(ScreenEvent.KeyPressed.Pre event) {
+        if (KeiConfirmationOverlay.handleKeyPressed(event.getKeyCode())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOverlayKeyReleased(ScreenEvent.KeyReleased.Pre event) {
+        if (KeiConfirmationOverlay.isShowingOverlay()) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOverlayCharTyped(ScreenEvent.CharacterTyped.Pre event) {
+        if (KeiConfirmationOverlay.isShowingOverlay()) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOverlayMouseScrolled(ScreenEvent.MouseScrolled.Pre event) {
+        if (KeiConfirmationOverlay.isShowingOverlay()) {
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent
