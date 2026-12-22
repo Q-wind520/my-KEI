@@ -374,8 +374,12 @@ public final class KeiScreen extends Screen {
                 lines.add(new ChatLine(sequence, COLOR_MUTED));
             }
         }
-        int clipBottom = controller.pendingConfirmation() != null
-                ? Math.min(chatBottom, this.height - 30 - 80 - 4) : chatBottom;
+        int clipBottom = chatBottom;
+        KeiChatController.ConfirmationPrompt pending = controller.pendingConfirmation();
+        if (pending != null) {
+            int cardTop = confirmationCardLayout(pending).cardY();
+            clipBottom = Math.min(chatBottom, Math.max(chatY + lineHeight(), cardTop - 4));
+        }
         int visible = Math.max(1, (clipBottom - chatY) / lineHeight());
         int max = Math.max(0, lines.size() - visible);
         maxScroll = max;
@@ -712,16 +716,12 @@ public final class KeiScreen extends Screen {
         return String.format(Locale.ROOT, "%.1f", value);
     }
 
-    private void renderConfirmation(GuiGraphics graphics) {
-        if (controller == null) {
-            return;
-        }
-        KeiChatController.ConfirmationPrompt pending = controller.pendingConfirmation();
-        if (pending == null) {
-            return;
-        }
+    private record ConfirmationCard(int cardY, int cardH, List<String> lines, int lineHeight,
+                                    boolean operatorAction, int maxSummaryWidth) {
+    }
+
+    private ConfirmationCard confirmationCardLayout(KeiChatController.ConfirmationPrompt pending) {
         int bottom = this.height - 30 - 8;
-        int cardH = 72;
         boolean operatorAction = !pending.allowSession();
         int maxSummaryWidth = Math.max(40, chatW - 24);
         String summary = pending.summary() == null ? "" : pending.summary();
@@ -744,8 +744,26 @@ public final class KeiScreen extends Screen {
             lines.set(shown - 1, last + "...");
         }
         int extra = Math.max(0, (lines.size() - 1) * lh);
-        cardH += extra;
+        int cardH = 72 + extra;
         int cardY = bottom - cardH;
+        return new ConfirmationCard(cardY, cardH, lines, lh, operatorAction, maxSummaryWidth);
+    }
+
+    private void renderConfirmation(GuiGraphics graphics) {
+        if (controller == null) {
+            return;
+        }
+        KeiChatController.ConfirmationPrompt pending = controller.pendingConfirmation();
+        if (pending == null) {
+            return;
+        }
+        ConfirmationCard layout = confirmationCardLayout(pending);
+        int cardY = layout.cardY();
+        int cardH = layout.cardH();
+        boolean operatorAction = layout.operatorAction();
+        int maxSummaryWidth = layout.maxSummaryWidth();
+        List<String> lines = layout.lines();
+        int lh = layout.lineHeight();
         graphics.flush();
         graphics.fill(chatX, cardY, chatX + chatW, cardY + cardH, COLOR_CARD);
         graphics.fill(chatX, cardY, chatX + chatW, cardY + 1, operatorAction ? 0xFFFF8C8C : accent());
