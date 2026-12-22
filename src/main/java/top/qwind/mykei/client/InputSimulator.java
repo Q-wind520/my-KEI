@@ -96,17 +96,23 @@ public final class InputSimulator implements InputActions {
             return future.get(2, TimeUnit.SECONDS);
         } catch (Exception e) {
             PendingRelease pending = created.get();
-            PENDING_RELEASE.compareAndSet(pending, null);
+            boolean owned = pending != null && PENDING_RELEASE.compareAndSet(pending, null);
             state.releaseButton(buttonId);
-            try {
-                KeiThreads.callClient(() -> {
-                    Screen target = pending != null ? pending.screen() : null;
-                    if (target != null && !(target instanceof KeiScreen) && !(target instanceof KeiSettingsScreen)) {
-                        target.mouseReleased(x, y, buttonId);
-                    }
-                    return null;
-                });
-            } catch (Exception ignored) {
+            if (owned) {
+                try {
+                    KeiThreads.callClient(() -> {
+                        Screen target = pending.screen();
+                        if (target != null && !(target instanceof KeiScreen)
+                                && !(target instanceof KeiSettingsScreen)) {
+                            target.mouseReleased(x, y, buttonId);
+                        }
+                        return null;
+                    });
+                } catch (Exception ignored) {
+                }
+            }
+            if (!owned && pending != null) {
+                throw new IllegalStateException("Cancelled", e);
             }
             throw new IllegalStateException("Click release timed out or failed", e);
         }
@@ -142,9 +148,6 @@ public final class InputSimulator implements InputActions {
         if (pending.state() != null) {
             pending.state().releaseButton(pending.button());
         }
-        if (!pending.future().isDone()) {
-            pending.future().completeExceptionally(new IllegalStateException("Cancelled"));
-        }
         try {
             KeiThreads.callClient(() -> {
                 Screen target = pending.screen();
@@ -154,6 +157,9 @@ public final class InputSimulator implements InputActions {
                 return null;
             });
         } catch (Exception ignored) {
+        }
+        if (!pending.future().isDone()) {
+            pending.future().completeExceptionally(new IllegalStateException("Cancelled"));
         }
     }
 

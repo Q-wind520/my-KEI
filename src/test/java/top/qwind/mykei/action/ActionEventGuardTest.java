@@ -6,16 +6,21 @@ import org.junit.jupiter.api.Test;
 
 class ActionEventGuardTest {
     @Test
-    void recordsAndExpiresDeniedActions() throws Exception {
+    void recordsAndConsumesDeniedActionsPerInvocation() {
         ActionEventGuard.clear();
-        assertFalse(ActionEventGuard.wasDeniedRecently("block.use", "1,2,3", 1_000_000_000L));
+        assertFalse(ActionEventGuard.consumeDenied("block.use", "1,2,3"));
         ActionEventGuard.recordDenied("block.use", "1,2,3");
-        assertTrue(ActionEventGuard.wasDeniedRecently("block.use", "1,2,3", 1_000_000_000L));
-        assertFalse(ActionEventGuard.wasDeniedRecently("block.use", "4,5,6", 1_000_000_000L));
-        assertFalse(ActionEventGuard.wasDeniedRecently("entity.attack", "1,2,3", 1_000_000_000L));
-        assertFalse(ActionEventGuard.wasDeniedRecently("block.use", "1,2,3", 0));
-        Thread.sleep(2);
-        assertFalse(ActionEventGuard.wasDeniedRecently("block.use", "1,2,3", 1));
+        assertTrue(ActionEventGuard.consumeDenied("block.use", "1,2,3"));
+        assertFalse(ActionEventGuard.consumeDenied("block.use", "1,2,3"));
+        assertFalse(ActionEventGuard.consumeDenied("entity.attack", "1,2,3"));
+
+        ActionEventGuard.recordDenied("entity.attack", "7");
+        ActionEventGuard.clear("entity.attack", "7");
+        assertFalse(ActionEventGuard.consumeDenied("entity.attack", "7"));
+
+        ActionEventGuard.recordDenied("entity.interact", "7");
+        assertTrue(ActionEventGuard.wasDeniedRecently("entity.interact", "7", 1));
+        assertFalse(ActionEventGuard.wasDeniedRecently("entity.interact", "7", 1));
         ActionEventGuard.clear();
     }
 }

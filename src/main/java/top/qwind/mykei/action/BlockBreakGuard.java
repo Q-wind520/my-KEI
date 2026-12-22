@@ -16,6 +16,16 @@ public final class BlockBreakGuard {
         }
     }
 
+    public static void clear(BlockPos pos) {
+        if (pos != null) {
+            DENIED.remove(pos);
+        }
+    }
+
+    public static boolean consumeDenied(BlockPos pos) {
+        return pos != null && DENIED.remove(pos) != null;
+    }
+
     public static boolean wasDeniedRecently(BlockPos pos, long windowNanos) {
         if (pos == null || windowNanos < 0) {
             return false;

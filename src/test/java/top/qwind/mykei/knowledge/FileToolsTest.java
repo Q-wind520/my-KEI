@@ -92,6 +92,9 @@ class FileToolsTest {
         assertFalse(FileTools.containsSensitiveData("keyboard = \"qwerty\""));
         assertFalse(FileTools.containsSensitiveData("hotkey = \"K\""));
         assertFalse(FileTools.containsSensitiveData("monkey = \"x\""));
+        assertFalse(FileTools.containsSensitiveData("description = \"basic configuration\""));
+        assertFalse(FileTools.containsSensitiveData("note = \"bearer settings\""));
+        assertEquals("basic configuration", FileTools.redactConfigText("basic configuration", ""));
         assertFalse(FileTools.containsSensitiveData(null));
         assertFalse(FileTools.containsSensitiveData(""));
     }

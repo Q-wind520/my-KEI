@@ -293,4 +293,59 @@ class SettingsManagerTest {
     private static final class FakeForgeWithoutFile extends FakeForge {
         FakeForgeWithoutFile(Path dir) { super(dir.resolve("forge.toml")); }
     }
+
+    @Test
+    void modConfigRollbackRestoresRawValueEvenWhenDescribeRedactsPattern(@TempDir Path dir) throws Exception {
+        Path optionsFile = Files.writeString(dir.resolve("options.txt"), "x");
+        FakeOptions options = new FakeOptions(optionsFile);
+        Map<String, JsonElement> values = new LinkedHashMap<>();
+        values.put("m|client|note", new JsonPrimitive("Bearer abcdef123456"));
+        ForgeConfigAccess forge = new ForgeConfigAccess() {
+            boolean fail;
+            @Override public JsonArray list() { return new JsonArray(); }
+            @Override public JsonObject describe(String mod, String type, String path) {
+                JsonObject out = new JsonObject();
+                out.addProperty("mod", mod);
+                out.addProperty("type", type);
+                out.addProperty("path", path);
+                out.add("value", new JsonPrimitive("Bearer ***"));
+                out.addProperty("sensitive", false);
+                return out;
+            }
+            @Override public JsonObject describeRaw(String mod, String type, String path) {
+                JsonObject out = describe(mod, type, path);
+                out.add("value", values.get(mod + "|" + type + "|" + path));
+                return out;
+            }
+            @Override public JsonObject setValue(String mod, String type, String path, JsonElement value) {
+                String key = mod + "|" + type + "|" + path;
+                JsonElement old = values.get(key);
+                if (fail) {
+                    fail = false;
+                    throw new IllegalStateException("boom");
+                }
+                values.put(key, value);
+                JsonObject out = new JsonObject();
+                out.add("oldValue", old);
+                out.add("newValue", value);
+                return out;
+            }
+            @Override public JsonObject restoreValue(String mod, String type, String path, JsonElement oldValue) {
+                values.put(mod + "|" + type + "|" + path, oldValue);
+                return new JsonObject();
+            }
+            @Override public java.nio.file.Path fileOf(String mod, String type) { return null; }
+        };
+        BackupStore backups = new BackupStore(dir.resolve("backups"));
+        RawConfigService raw = new RawConfigService(Files.createDirectories(dir.resolve("config")), backups, 2000);
+        SettingsManager manager = new SettingsManager(options, forge, raw, backups);
+        JsonObject ok = manager.setModConfig("m", "client", "note", new JsonPrimitive("new"));
+        assertEquals("Bearer ***", ok.get("oldValue").getAsString());
+        JsonObject second = manager.setModConfig("m", "client", "note", new JsonPrimitive("newer"));
+        assertNotNull(second);
+        assertEquals("newer", values.get("m|client|note").getAsString());
+        String backupId = ok.get("backupId").getAsString();
+        manager.rollback(backupId);
+        assertEquals("Bearer abcdef123456", values.get("m|client|note").getAsString());
+    }
 }

@@ -16,7 +16,7 @@ public final class SecretRedactor {
                     + "|(?<![A-Za-z0-9_-])[\"']?(?:[A-Za-z0-9_-]+\\.)*key[\"']?\\s*[:=]\\s*)"
                     + "(\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*'|[^\\r\\n#,\\}]*)");
     private static final Pattern AUTH_TOKEN = Pattern.compile(
-            "(?i)\\b(bearer|basic)\\s+[A-Za-z0-9._~+/=-]{8,}");
+            "(?i)\\b(bearer|basic)\\s+([A-Za-z0-9._~+/=-]{8,})");
 
     private SecretRedactor() {
     }
@@ -55,7 +55,37 @@ public final class SecretRedactor {
         if (text == null || text.isEmpty()) {
             return false;
         }
-        return SENSITIVE_ASSIGNMENT.matcher(text).find() || AUTH_TOKEN.matcher(text).find();
+        return SENSITIVE_ASSIGNMENT.matcher(text).find() || hasAuthToken(text);
+    }
+
+    private static boolean hasAuthToken(String text) {
+        Matcher matcher = AUTH_TOKEN.matcher(text);
+        while (matcher.find()) {
+            if (isLikelyToken(matcher.group(2))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isLikelyToken(String token) {
+        if (token == null || token.length() < 8) {
+            return false;
+        }
+        boolean digitOrSymbol = false;
+        boolean upper = false;
+        boolean lower = false;
+        for (int i = 0; i < token.length(); i++) {
+            char c = token.charAt(i);
+            if (Character.isDigit(c) || c == '+' || c == '/' || c == '=') {
+                digitOrSymbol = true;
+            } else if (Character.isUpperCase(c)) {
+                upper = true;
+            } else if (Character.isLowerCase(c)) {
+                lower = true;
+            }
+        }
+        return digitOrSymbol || (upper && lower) || token.length() >= 24;
     }
 
     public static String redactSensitivePatterns(String text) {
@@ -73,8 +103,12 @@ public final class SecretRedactor {
         Matcher tokenMatcher = AUTH_TOKEN.matcher(buffer.toString());
         StringBuffer tokenBuffer = new StringBuffer();
         while (tokenMatcher.find()) {
-            tokenMatcher.appendReplacement(tokenBuffer,
-                    Matcher.quoteReplacement(tokenMatcher.group(1) + " " + MASK));
+            if (isLikelyToken(tokenMatcher.group(2))) {
+                tokenMatcher.appendReplacement(tokenBuffer,
+                        Matcher.quoteReplacement(tokenMatcher.group(1) + " " + MASK));
+            } else {
+                tokenMatcher.appendReplacement(tokenBuffer, Matcher.quoteReplacement(tokenMatcher.group(0)));
+            }
         }
         tokenMatcher.appendTail(tokenBuffer);
         return tokenBuffer.toString();

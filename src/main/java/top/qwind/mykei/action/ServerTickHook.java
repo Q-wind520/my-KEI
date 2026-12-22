@@ -1,6 +1,7 @@
 package top.qwind.mykei.action;
 
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
@@ -31,8 +32,11 @@ public final class ServerTickHook {
 
     @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        String key = ActionEventGuard.blockKey(event.getPos());
         if (event.isCanceled()) {
-            ActionEventGuard.recordDenied("block.use", ActionEventGuard.blockKey(event.getPos()));
+            ActionEventGuard.recordDenied("block.use", key);
+        } else if (event.getUseBlock() == Event.Result.DENY || event.getUseItem() == Event.Result.DENY) {
+            ActionEventGuard.recordDenied("block.use.soft", key);
         }
     }
 

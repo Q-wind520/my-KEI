@@ -23,7 +23,6 @@ import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
 public final class ServerBlockActions implements BlockActions {
     private static final long MINE_TIMEOUT_MS = 60_000L;
     private static final long BLOCKED_WINDOW_NANOS = TimeUnit.SECONDS.toNanos(60);
-    private static final long EVENT_WINDOW_NANOS = TimeUnit.SECONDS.toNanos(5);
 
     @Override
     public JsonObject use(BlockPos pos, Direction faceOrNull, InteractionHand hand) throws Exception {
@@ -35,9 +34,14 @@ public final class ServerBlockActions implements BlockActions {
                 throw new IllegalStateException("Player is not in the expected level");
             }
             ItemStack stack = ctx.player().getItemInHand(effectiveHand);
+            String eventKey = ActionEventGuard.blockKey(pos);
+            ActionEventGuard.clear("block.use", eventKey);
+            ActionEventGuard.clear("block.use.soft", eventKey);
             InteractionResult result = ctx.player().gameMode.useItemOn(ctx.player(), ctx.level(), stack,
                     effectiveHand, hit);
-            if (ActionEventGuard.wasDeniedRecently("block.use", ActionEventGuard.blockKey(pos), EVENT_WINDOW_NANOS)) {
+            boolean hardDenied = ActionEventGuard.consumeDenied("block.use", eventKey);
+            boolean softDenied = ActionEventGuard.consumeDenied("block.use.soft", eventKey);
+            if (hardDenied || (softDenied && (result == null || !result.consumesAction()))) {
                 throw new IllegalStateException("Block interaction was blocked");
             }
             String blockId = BuiltInRegistries.BLOCK.getKey(ctx.level().getBlockState(pos).getBlock()).toString();
@@ -66,14 +70,18 @@ public final class ServerBlockActions implements BlockActions {
             if (!(progress > 0.0f)) {
                 throw new IllegalStateException("Block cannot be broken");
             }
+            String eventKey = ActionEventGuard.blockKey(pos);
+            ActionEventGuard.clear("block.mine", eventKey);
+            BlockBreakGuard.clear(pos);
             ctx.player().gameMode.handleBlockBreakAction(pos,
                     ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
                     hit.getDirection(), ctx.level().getMaxBuildHeight(), 0);
+            boolean deniedEvent = ActionEventGuard.consumeDenied("block.mine", eventKey);
             if (ctx.level().getBlockState(pos).isAir()) {
+                BlockBreakGuard.clear(pos);
                 return new StartMine(ctx, blockId, hit.getDirection(), true, null);
             }
-            if (ActionEventGuard.wasDeniedRecently("block.mine", ActionEventGuard.blockKey(pos), EVENT_WINDOW_NANOS)
-                    || !isDestroying(ctx.player().gameMode)) {
+            if (deniedEvent || BlockBreakGuard.consumeDenied(pos) || !isDestroying(ctx.player().gameMode)) {
                 return new StartMine(ctx, blockId, hit.getDirection(), false, "Block breaking was blocked");
             }
             return new StartMine(ctx, blockId, hit.getDirection(), false, null);
@@ -92,9 +100,7 @@ public final class ServerBlockActions implements BlockActions {
                 return true;
             }
             ticks[0]++;
-            if (BlockBreakGuard.wasDeniedRecently(pos, BLOCKED_WINDOW_NANOS)
-                    || ActionEventGuard.wasDeniedRecently("block.mine", ActionEventGuard.blockKey(pos),
-                    BLOCKED_WINDOW_NANOS)) {
+            if (BlockBreakGuard.consumeDenied(pos)) {
                 blockReason.set("Block breaking was blocked");
                 return true;
             }
@@ -133,6 +139,8 @@ public final class ServerBlockActions implements BlockActions {
         if (interrupted) {
             Thread.currentThread().interrupt();
         }
+        BlockBreakGuard.clear(pos);
+        ActionEventGuard.clear("block.mine", ActionEventGuard.blockKey(pos));
         boolean broken = state[0];
         boolean wasCancelled = !broken && cancel.getAsBoolean();
         if (!broken && blockReason.get() != null) {

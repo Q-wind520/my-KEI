@@ -7,6 +7,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.ForgeHooks;
 
 public final class ServerEntityActions implements EntityActions {
     @Override
@@ -16,10 +18,28 @@ public final class ServerEntityActions implements EntityActions {
             ServerActionSupport.Context ctx = ServerActionSupport.requireContext(server);
             Entity target = requireTarget(ctx, entityId);
             ServerActionSupport.requireEntityReachAndSight(ctx, target);
-            InteractionResult result = ctx.player().interactOn(target, effectiveHand);
-            if (ActionEventGuard.wasDeniedRecently("entity.interact", ActionEventGuard.entityKey(entityId),
-                    java.util.concurrent.TimeUnit.SECONDS.toNanos(5))) {
+            String eventKey = ActionEventGuard.entityKey(entityId);
+            Vec3 eye = ctx.player().getEyePosition();
+            Vec3 center = target.getBoundingBox().getCenter();
+            Vec3 hit = target.getBoundingBox().clip(eye, center).orElse(center);
+            Vec3 localPos = hit.subtract(target.position());
+            ActionEventGuard.clear("entity.interact", eventKey);
+            InteractionResult result = ForgeHooks.onInteractEntityAt(ctx.player(), target, localPos, effectiveHand);
+            if (ActionEventGuard.consumeDenied("entity.interact", eventKey)) {
                 throw new IllegalStateException("Entity interaction was blocked");
+            }
+            if (result == null) {
+                result = target.interactAt(ctx.player(), localPos, effectiveHand);
+                if (result == null) {
+                    result = InteractionResult.PASS;
+                }
+            }
+            if (!result.consumesAction()) {
+                ActionEventGuard.clear("entity.interact", eventKey);
+                result = ctx.player().interactOn(target, effectiveHand);
+                if (ActionEventGuard.consumeDenied("entity.interact", eventKey)) {
+                    throw new IllegalStateException("Entity interaction was blocked");
+                }
             }
             if (result != null && result.consumesAction()) {
                 ctx.player().swing(effectiveHand);
@@ -47,9 +67,10 @@ public final class ServerEntityActions implements EntityActions {
             float healthBefore = target instanceof LivingEntity living ? living.getHealth() : 0.0f;
             String name = target.getName().getString();
             String type = typeId(target);
+            String eventKey = ActionEventGuard.entityKey(entityId);
+            ActionEventGuard.clear("entity.attack", eventKey);
             ctx.player().attack(target);
-            if (ActionEventGuard.wasDeniedRecently("entity.attack", ActionEventGuard.entityKey(entityId),
-                    java.util.concurrent.TimeUnit.SECONDS.toNanos(5))) {
+            if (ActionEventGuard.consumeDenied("entity.attack", eventKey)) {
                 throw new IllegalStateException("Entity attack was blocked");
             }
             ctx.player().swing(effectiveHand);

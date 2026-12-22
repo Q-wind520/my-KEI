@@ -20,6 +20,7 @@ import java.util.Set;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.fml.config.ConfigTracker;
 import net.minecraftforge.fml.config.ModConfig;
+import top.qwind.mykei.config.SecretRedactor;
 import top.qwind.mykei.util.KeiThreads;
 
 public final class MinecraftForgeConfigAccess implements ForgeConfigAccess {
@@ -42,7 +43,8 @@ public final class MinecraftForgeConfigAccess implements ForgeConfigAccess {
                         JsonObject entry = new JsonObject();
                         entry.addProperty("path", pv.path());
                         boolean sensitive = ConfigWriteGuard.isSensitiveKey(pv.path());
-                        entry.add("value", configValueJson(pv.value()::get, sensitive));
+                        entry.add("value", sensitive ? new JsonPrimitive("***")
+                                : redactJson(configValueJson(pv.value()::get, false)));
                         entry.addProperty("sensitive", sensitive);
                         entries.add(entry);
                     }
@@ -58,6 +60,23 @@ public final class MinecraftForgeConfigAccess implements ForgeConfigAccess {
 
     @Override
     public JsonObject describe(String mod, String type, String path) throws Exception {
+        return KeiThreads.callClient(() -> {
+            ModConfig config = findConfig(mod, type);
+            ForgeConfigSpec.ConfigValue<?> value = findValue(config, path);
+            String canonicalPath = String.join(".", value.getPath());
+            boolean sensitive = ConfigWriteGuard.isSensitiveKey(canonicalPath);
+            JsonObject out = new JsonObject();
+            out.addProperty("mod", config.getModId());
+            out.addProperty("type", typeName(config));
+            out.addProperty("path", canonicalPath);
+            out.add("value", sensitive ? new JsonPrimitive("***") : redactJson(safeValue(value.get())));
+            out.addProperty("sensitive", sensitive);
+            return out;
+        });
+    }
+
+    @Override
+    public JsonObject describeRaw(String mod, String type, String path) throws Exception {
         return KeiThreads.callClient(() -> {
             ModConfig config = findConfig(mod, type);
             ForgeConfigSpec.ConfigValue<?> value = findValue(config, path);
@@ -93,8 +112,8 @@ public final class MinecraftForgeConfigAccess implements ForgeConfigAccess {
                 throw new IllegalStateException("Config value did not apply (expected " + expected + ", got " + actual + ")");
             }
             JsonObject out = new JsonObject();
-            out.add("oldValue", toJson(oldValue));
-            out.add("newValue", expected);
+            out.add("oldValue", redactJson(toJson(oldValue)));
+            out.add("newValue", redactJson(expected));
             out.addProperty("apply", "mod-dependent");
             return out;
         });
@@ -108,6 +127,30 @@ public final class MinecraftForgeConfigAccess implements ForgeConfigAccess {
     @Override
     public Path fileOf(String mod, String type) throws Exception {
         return KeiThreads.callClient(() -> findConfig(mod, type).getFullPath());
+    }
+
+    public static JsonElement redactJson(JsonElement element) {
+        if (element == null) {
+            return JsonNull.INSTANCE;
+        }
+        if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
+            return new JsonPrimitive(SecretRedactor.redactSensitivePatterns(element.getAsString()));
+        }
+        if (element.isJsonArray()) {
+            JsonArray copy = new JsonArray();
+            for (JsonElement child : element.getAsJsonArray()) {
+                copy.add(redactJson(child));
+            }
+            return copy;
+        }
+        if (element.isJsonObject()) {
+            JsonObject copy = new JsonObject();
+            for (String key : element.getAsJsonObject().keySet()) {
+                copy.add(key, redactJson(element.getAsJsonObject().get(key)));
+            }
+            return copy;
+        }
+        return element;
     }
 
     static JsonElement configValueJson(java.util.function.Supplier<?> getter, boolean sensitive) {

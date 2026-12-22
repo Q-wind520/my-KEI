@@ -5,7 +5,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 
 public final class ActionEventGuard {
-    private static final Map<String, Long> DENIED = new ConcurrentHashMap<>();
+    private static final Map<String, Boolean> DENIED = new ConcurrentHashMap<>();
 
     private ActionEventGuard() {
     }
@@ -20,24 +20,29 @@ public final class ActionEventGuard {
 
     public static void recordDenied(String action, String target) {
         if (action != null && target != null) {
-            DENIED.put(action + "|" + target, System.nanoTime());
+            DENIED.put(action + "|" + target, Boolean.TRUE);
         }
     }
 
+    public static void clear(String action, String target) {
+        if (action != null && target != null) {
+            DENIED.remove(action + "|" + target);
+        }
+    }
+
+    /**
+     * Returns and removes a denial recorded during the current synchronous server action.
+     * Callers must clear the key immediately before invoking the action.
+     */
+    public static boolean consumeDenied(String action, String target) {
+        if (action == null || target == null) {
+            return false;
+        }
+        return DENIED.remove(action + "|" + target) != null;
+    }
+
     public static boolean wasDeniedRecently(String action, String target, long windowNanos) {
-        if (action == null || target == null || windowNanos < 0) {
-            return false;
-        }
-        String key = action + "|" + target;
-        Long when = DENIED.get(key);
-        if (when == null) {
-            return false;
-        }
-        if (System.nanoTime() - when <= windowNanos) {
-            return true;
-        }
-        DENIED.remove(key, when);
-        return false;
+        return consumeDenied(action, target);
     }
 
     public static void clear() {

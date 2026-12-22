@@ -80,7 +80,7 @@ public final class ConfigListTool implements KeiTool {
             int limit = Math.max(1, Math.min(20, optionalInt(args, "limit", 10)));
             int entriesOffset = Math.max(0, optionalInt(args, "entriesOffset", 0));
             int maxChars = ctx == null ? ToolContext.DEFAULT_MAX_RESULT_CHARS : ctx.maxResultChars();
-            int budget = Math.max(96, maxChars - 160);
+            int budget = Math.max(96, maxChars - 80);
             JsonArray all = forge.list();
             List<JsonObject> filtered = new ArrayList<>();
             if (all != null) {

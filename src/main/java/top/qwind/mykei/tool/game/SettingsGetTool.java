@@ -157,7 +157,7 @@ public final class SettingsGetTool implements KeiTool {
             out.add("catalog", catalogPage);
 
             int maxChars = ctx == null ? ToolContext.DEFAULT_MAX_RESULT_CHARS : ctx.maxResultChars();
-            int budget = Math.max(96, maxChars - 140);
+            int budget = Math.max(96, maxChars - 80);
             int baseSize = serializedSize(out, optionsOffset, catalogOffset);
             int optionsBudget = baseSize + Math.max(64, Math.max(0, budget - baseSize) * 2 / 5);
             int oi = optionsOffset;

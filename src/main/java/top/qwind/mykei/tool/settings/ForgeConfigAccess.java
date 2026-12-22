@@ -10,6 +10,10 @@ public interface ForgeConfigAccess {
 
     JsonObject describe(String mod, String type, String path) throws Exception;
 
+    default JsonObject describeRaw(String mod, String type, String path) throws Exception {
+        return describe(mod, type, path);
+    }
+
     JsonObject setValue(String mod, String type, String path, JsonElement value) throws Exception;
 
     JsonObject restoreValue(String mod, String type, String path, JsonElement oldValue) throws Exception;

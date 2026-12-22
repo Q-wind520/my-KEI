@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import java.util.List;
@@ -73,5 +74,20 @@ class ForgeConfigValueCodecTest {
         Object converted = MinecraftForgeConfigAccess.fromJson(
                 JsonParser.parseString("[1, 2, 3.5, 4]"), List.of());
         assertEquals(List.of(1, 2, 3.5, 4), converted);
+    }
+
+    @Test
+    void redactJsonMasksPatternSecretsInStringValues() {
+        JsonArray array = new JsonArray();
+        array.add("Bearer abcdef123456");
+        JsonObject object = new JsonObject();
+        object.addProperty("note", "password=hunter2");
+        object.addProperty("safe", "basic configuration");
+        object.add("list", array);
+        String json = MinecraftForgeConfigAccess.redactJson(object).toString();
+        assertFalse(json.contains("abcdef123456"), json);
+        assertFalse(json.contains("hunter2"), json);
+        assertTrue(json.contains("Bearer ***"), json);
+        assertTrue(json.contains("basic configuration"), json);
     }
 }

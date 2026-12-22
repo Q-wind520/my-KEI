@@ -105,6 +105,8 @@ public final class SettingsManager {
         if (desc.has("sensitive") && desc.get("sensitive").getAsBoolean()) {
             throw new IllegalArgumentException("Sensitive config keys cannot be written");
         }
+        JsonObject rawDesc = forge.describeRaw(mod, type, path);
+        JsonElement oldRaw = rawDesc.has("value") ? rawDesc.get("value") : desc.get("value");
         JsonElement old = desc.get("value");
         Path file = forge.fileOf(mod, type);
         Path toCopy = file != null && Files.isRegularFile(file) ? file : null;
@@ -113,7 +115,7 @@ public final class SettingsManager {
         BackupStore.BackupRef backup = backups.create("modconfig",
                 Map.of("mod", mod == null ? "" : mod, "type", type == null ? "" : type,
                         "path", path == null ? "" : path),
-                List.of(new SettingChange("modconfig", keyRef, old, value, "mod-dependent")), toCopy, copyName);
+                List.of(new SettingChange("modconfig", keyRef, oldRaw, value, "mod-dependent")), toCopy, copyName);
         try {
             JsonObject result = forge.setValue(mod, type, path, value);
             JsonObject out = new JsonObject();
@@ -129,7 +131,7 @@ public final class SettingsManager {
         } catch (Exception e) {
             String rollbackNote = "";
             try {
-                forge.restoreValue(mod, type, path, old);
+                forge.restoreValue(mod, type, path, oldRaw);
                 rollbackNote = " (auto-rollback attempted)";
             } catch (Exception rollbackError) {
                 rollbackNote = " (auto-rollback failed: " + safeMessage(rollbackError) + ")";
