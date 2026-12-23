@@ -156,5 +156,10 @@
   "kei.settings.permissions.confirm_on": "写操作需要确认：开启",
   "kei.settings.permissions.confirm_off": "写操作需要确认：关闭",
   "kei.settings.permissions.saved": "权限已更新并立即生效。",
-  "kei.confirm.operator_warning": "管理员操作：请确认命令或改动内容无误。"
+  "kei.confirm.operator_warning": "管理员操作：请确认命令或改动内容无误。",
+  "kei.settings.opacity.title": "界面不透明度",
+  "kei.settings.opacity.value": "%s%%",
+  "kei.settings.permissions.confirm_label": "写操作需要确认",
+  "kei.settings.toggle.on": "开启",
+  "kei.settings.toggle.off": "关闭"
 }

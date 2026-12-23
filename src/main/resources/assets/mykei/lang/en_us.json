@@ -156,5 +156,10 @@
   "kei.settings.permissions.confirm_on": "Confirm mutating actions: ON",
   "kei.settings.permissions.confirm_off": "Confirm mutating actions: OFF",
   "kei.settings.permissions.saved": "Permissions updated and applied live.",
-  "kei.confirm.operator_warning": "Operator action: verify the command or change carefully."
+  "kei.confirm.operator_warning": "Operator action: verify the command or change carefully.",
+  "kei.settings.opacity.title": "UI Opacity",
+  "kei.settings.opacity.value": "%s%%",
+  "kei.settings.permissions.confirm_label": "Confirm write actions",
+  "kei.settings.toggle.on": "On",
+  "kei.settings.toggle.off": "Off"
 }

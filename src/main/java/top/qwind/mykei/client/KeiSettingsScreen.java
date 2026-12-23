@@ -3,8 +3,6 @@ package top.qwind.mykei.client;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.language.I18n;
@@ -17,16 +15,6 @@ import top.qwind.mykei.config.KeiColors;
 import top.qwind.mykei.config.KeiConfig;
 
 public final class KeiSettingsScreen extends Screen {
-    private static final int COLOR_BG = 0xF2100D12;
-    private static final int COLOR_PANEL = 0xFF140E13;
-    private static final int COLOR_HEADER_TOP = 0xFF2E1D25;
-    private static final int COLOR_HEADER_BOTTOM = 0xFF1C1318;
-    private static final int COLOR_BORDER = 0xFF4A2E38;
-    private static final int COLOR_TEXT = 0xFFF8ECEE;
-    private static final int COLOR_MUTED = 0xFFC9AEAF;
-    private static final int COLOR_CARD = 0xFF1B1318;
-    private static final int COLOR_ERROR = 0xFFFF8C8C;
-    private static final int COLOR_SUCCESS = 0xFF9FE3B0;
     private static final String[] SWATCHES = {
             "#FDA1A0", "#8FB8FF", "#9FE3B0", "#D7A6FF",
             "#F5CE86", "#9ADCF0", "#FF8C8C", "#F8ECEE"
@@ -34,6 +22,19 @@ public final class KeiSettingsScreen extends Screen {
     private static final int[] FONT_SIZES = {85, 100, 115, 130};
     private static final String KOFI_URL = "https://ko-fi.com/qwqwind520";
     private static final String REPO_URL = "https://github.com/Q-wind520/my-KEI";
+    private static final int SWATCH_Y = 74;
+    private static final int APPEARANCE_COL_GAP = 12;
+    private static final int APPEARANCE_ROW_LABEL_Y = 100;
+    private static final int APPEARANCE_ROW_Y = 114;
+    private static final int APPEARANCE_FONT_LABEL_Y = 144;
+    private static final int APPEARANCE_FONT_OPTION_Y = 158;
+    private static final int APPEARANCE_PREVIEW_Y = 184;
+    private static final int APPEARANCE_SIZE_LABEL_Y = 214;
+    private static final int APPEARANCE_SIZE_OPTION_Y = 228;
+    private static final int APPEARANCE_NOTE_Y = 254;
+    private static final int PERMISSIONS_LEVEL_Y = 72;
+    private static final int PERMISSIONS_LEVEL_GAP = 26;
+    private static final int PERMISSIONS_CONFIRM_Y = 196;
 
     private record SwatchHit(int x, int y, int w, int h, String hex) {
     }
@@ -50,10 +51,10 @@ public final class KeiSettingsScreen extends Screen {
     private boolean statusError;
     private final List<SwatchHit> swatchHits = new ArrayList<>();
 
-    private EditBox keyBox;
-    private EditBox urlBox;
-    private EditBox modelBox;
-    private EditBox colorHexBox;
+    private KeiTextField keyBox;
+    private KeiTextField urlBox;
+    private KeiTextField modelBox;
+    private KeiTextField colorHexBox;
 
     public KeiSettingsScreen(KeiScreen parent) {
         super(Component.literal("KEI OS Settings"));
@@ -96,14 +97,14 @@ public final class KeiSettingsScreen extends Screen {
                 "kei.settings.tab.permissions", "kei.settings.tab.about"};
         for (int i = 0; i < tabKeys.length; i++) {
             final int index = i;
-            String label = (tab == i ? "● " : "○ ") + I18n.get(tabKeys[i]);
-            Button button = Button.builder(KeiAppearance.literal(label), b -> switchTab(index))
-                    .bounds(margin + i * (tabW + tabGap), 32, tabW, 18).build();
+            KeiButton button = new KeiButton(margin + i * (tabW + tabGap), 32, tabW, 20,
+                    KeiAppearance.translatable(tabKeys[i]), b -> switchTab(index), KeiButton.Variant.TAB);
+            button.setSelected(tab == i);
             this.addRenderableWidget(button);
         }
 
-        Button back = Button.builder(KeiAppearance.translatable("kei.settings.back"), b -> onClose())
-                .bounds(this.width / 2 - 60, this.height - 26, 120, 20).build();
+        KeiButton back = new KeiButton(this.width / 2 - 60, this.height - 26, 120, 20,
+                KeiAppearance.translatable("kei.settings.back"), b -> onClose(), KeiButton.Variant.SECONDARY);
         this.addRenderableWidget(back);
 
         if (tab == 0) {
@@ -119,16 +120,19 @@ public final class KeiSettingsScreen extends Screen {
 
     private void initApiTab(int margin, int contentW) {
         int half = Math.max(80, (contentW - 4) / 2);
-        String deepseekLabel = (usesDeepSeek() ? "● " : "○ ") + I18n.get("kei.settings.provider.deepseek");
-        String openaiLabel = (!usesDeepSeek() ? "● " : "○ ") + I18n.get("kei.settings.provider.openai");
-        this.addRenderableWidget(Button.builder(KeiAppearance.literal(deepseekLabel), b -> {
+        KeiButton deepseek = new KeiButton(margin, 72, half, 20,
+                KeiAppearance.literal(I18n.get("kei.settings.provider.deepseek")), b -> {
             draftProvider = "deepseek";
             draftUrl = KeiConfig.DEFAULT_API_URL;
             draftModel = KeiConfig.DEFAULT_MODEL;
             statusMessage = "";
             rebuildWidgets();
-        }).bounds(margin, 72, half, 18).build());
-        this.addRenderableWidget(Button.builder(KeiAppearance.literal(openaiLabel), b -> {
+        }, KeiButton.Variant.OPTION);
+        deepseek.setSelected(usesDeepSeek());
+        this.addRenderableWidget(deepseek);
+
+        KeiButton openai = new KeiButton(margin + half + 4, 72, half, 20,
+                KeiAppearance.literal(I18n.get("kei.settings.provider.openai")), b -> {
             if (usesDeepSeek()) {
                 draftUrl = KeiConfig.DEFAULT_API_URL;
                 draftModel = KeiConfig.DEFAULT_MODEL;
@@ -136,11 +140,14 @@ public final class KeiSettingsScreen extends Screen {
             draftProvider = "openai";
             statusMessage = "";
             rebuildWidgets();
-        }).bounds(margin + half + 4, 72, half, 18).build());
+        }, KeiButton.Variant.OPTION);
+        openai.setSelected(!usesDeepSeek());
+        this.addRenderableWidget(openai);
 
         int showW = 74;
         int keyW = Math.max(80, contentW - showW - 4);
-        keyBox = new EditBox(this.font, margin, 112, keyW, 18, KeiAppearance.translatable("kei.settings.api.key"));
+        keyBox = new KeiTextField(this.font, margin, 112, keyW, 20,
+                KeiAppearance.translatable("kei.settings.api.key"));
         keyBox.setMaxLength(512);
         keyBox.setValue(draftKey);
         keyBox.setResponder(value -> draftKey = value == null ? "" : value);
@@ -151,16 +158,18 @@ public final class KeiSettingsScreen extends Screen {
         this.addRenderableWidget(keyBox);
 
         String showLabel = I18n.get(showKey ? "kei.settings.api.hide" : "kei.settings.api.show");
-        this.addRenderableWidget(Button.builder(KeiAppearance.literal(showLabel), b -> {
+        this.addRenderableWidget(new KeiButton(margin + keyW + 4, 112, showW, 20,
+                KeiAppearance.literal(showLabel), b -> {
             showKey = !showKey;
             rebuildWidgets();
-        }).bounds(margin + keyW + 4, 112, showW, 18).build());
+        }, KeiButton.Variant.SECONDARY));
 
         if (usesDeepSeek()) {
-            this.addRenderableWidget(Button.builder(KeiAppearance.translatable("kei.settings.save"), b -> saveApi())
-                    .bounds(margin, 196, 120, 20).build());
+            this.addRenderableWidget(new KeiButton(margin, 196, 120, 20,
+                    KeiAppearance.translatable("kei.settings.save"), b -> saveApi(), KeiButton.Variant.PRIMARY));
         } else {
-            urlBox = new EditBox(this.font, margin, 150, contentW, 18, KeiAppearance.translatable("kei.settings.api.url"));
+            urlBox = new KeiTextField(this.font, margin, 150, contentW, 20,
+                    KeiAppearance.translatable("kei.settings.api.url"));
             urlBox.setMaxLength(512);
             urlBox.setHint(KeiAppearance.translatable("kei.settings.api.url_hint"));
             urlBox.setValue(draftUrl == null ? "" : draftUrl);
@@ -169,7 +178,7 @@ public final class KeiSettingsScreen extends Screen {
                     KeiAppearance.style()));
             this.addRenderableWidget(urlBox);
 
-            modelBox = new EditBox(this.font, margin, 188, contentW, 18,
+            modelBox = new KeiTextField(this.font, margin, 188, contentW, 20,
                     KeiAppearance.translatable("kei.settings.api.model"));
             modelBox.setMaxLength(128);
             modelBox.setHint(KeiAppearance.translatable("kei.settings.api.model_hint"));
@@ -179,9 +188,21 @@ public final class KeiSettingsScreen extends Screen {
                     KeiAppearance.style()));
             this.addRenderableWidget(modelBox);
 
-            this.addRenderableWidget(Button.builder(KeiAppearance.translatable("kei.settings.save"), b -> saveApi())
-                    .bounds(margin, 216, 120, 20).build());
+            this.addRenderableWidget(new KeiButton(margin, 216, 120, 20,
+                    KeiAppearance.translatable("kei.settings.save"), b -> saveApi(), KeiButton.Variant.PRIMARY));
         }
+    }
+
+    private static int appearanceColumnW(int contentW) {
+        return Math.max(80, (contentW - APPEARANCE_COL_GAP) / 2);
+    }
+
+    private static int appearanceRightW(int contentW) {
+        return Math.max(80, contentW - appearanceColumnW(contentW) - APPEARANCE_COL_GAP);
+    }
+
+    private static int appearanceSliderW(int contentW) {
+        return Math.max(40, appearanceRightW(contentW) - 44);
     }
 
     private void initAppearanceTab(int margin, int contentW) {
@@ -189,29 +210,39 @@ public final class KeiSettingsScreen extends Screen {
         int gap = 5;
         int count = Math.max(1, Math.min(SWATCHES.length, (contentW + gap) / (size + gap)));
         for (int i = 0; i < count; i++) {
-            swatchHits.add(new SwatchHit(margin + i * (size + gap), 74, size, size, SWATCHES[i]));
+            swatchHits.add(new SwatchHit(margin + i * (size + gap), SWATCH_Y, size, size, SWATCHES[i]));
         }
 
-        int applyW = 72;
-        int hexW = Math.max(90, contentW - applyW - 4);
-        colorHexBox = new EditBox(this.font, margin, 120, hexW, 18,
+        int colW = appearanceColumnW(contentW);
+        int applyW = 48;
+        int hexW = Math.max(40, colW - applyW - 4);
+        colorHexBox = new KeiTextField(this.font, margin, APPEARANCE_ROW_Y, hexW, 20,
                 KeiAppearance.translatable("kei.settings.theme.custom"));
         colorHexBox.setMaxLength(9);
         colorHexBox.setValue(safeThemeColor());
         colorHexBox.setFormatter((value, cursor) -> FormattedCharSequence.forward(value == null ? "" : value,
                 KeiAppearance.style()));
         this.addRenderableWidget(colorHexBox);
-        this.addRenderableWidget(Button.builder(KeiAppearance.translatable("kei.settings.apply"),
-                b -> applyTheme(colorHexBox == null ? "" : colorHexBox.getValue()))
-                .bounds(margin + hexW + 4, 120, applyW, 18).build());
+        this.addRenderableWidget(new KeiButton(margin + hexW + 4, APPEARANCE_ROW_Y, applyW, 20,
+                KeiAppearance.translatable("kei.settings.apply"),
+                b -> applyTheme(colorHexBox == null ? "" : colorHexBox.getValue()), KeiButton.Variant.SECONDARY));
+
+        int rightX = margin + colW + APPEARANCE_COL_GAP;
+        this.addRenderableWidget(new KeiSlider(rightX, APPEARANCE_ROW_Y, appearanceSliderW(contentW), 20,
+                40, 100, 5, safeUiOpacity(), this::applyOpacity));
 
         int half = Math.max(80, (contentW - 4) / 2);
-        String defaultLabel = ("default".equals(safeFontId()) ? "● " : "○ ") + I18n.get("kei.settings.font.default");
-        String droidLabel = ("droid".equals(safeFontId()) ? "● " : "○ ") + I18n.get("kei.settings.font.droid");
-        this.addRenderableWidget(Button.builder(KeiAppearance.literal(defaultLabel), b -> applyFont("default"))
-                .bounds(margin, 162, half, 18).build());
-        this.addRenderableWidget(Button.builder(KeiAppearance.literal(droidLabel), b -> applyFont("droid"))
-                .bounds(margin + half + 4, 162, half, 18).build());
+        KeiButton defaultFont = new KeiButton(margin, APPEARANCE_FONT_OPTION_Y, half, 20,
+                KeiAppearance.translatable("kei.settings.font.default"), b -> applyFont("default"),
+                KeiButton.Variant.OPTION);
+        defaultFont.setSelected("default".equals(safeFontId()));
+        this.addRenderableWidget(defaultFont);
+
+        KeiButton droidFont = new KeiButton(margin + half + 4, APPEARANCE_FONT_OPTION_Y, half, 20,
+                KeiAppearance.translatable("kei.settings.font.droid"), b -> applyFont("droid"),
+                KeiButton.Variant.OPTION);
+        droidFont.setSelected("droid".equals(safeFontId()));
+        this.addRenderableWidget(droidFont);
 
         int gap4 = 4;
         int sizeButtonW = Math.max(44, (contentW - gap4 * 3) / 4);
@@ -223,12 +254,18 @@ public final class KeiSettingsScreen extends Screen {
                 case 2 -> "kei.settings.font_size.large";
                 default -> "kei.settings.font_size.xlarge";
             };
-            boolean selected = safeFontSize() == sizeValue;
-            String label = (selected ? "● " : "○ ") + I18n.get(key, sizeValue);
-            this.addRenderableWidget(Button.builder(KeiAppearance.literal(label),
-                    b -> applyFontSize(sizeValue))
-                    .bounds(margin + i * (sizeButtonW + gap4), 236, sizeButtonW, 18).build());
+            KeiButton sizeButton = new KeiButton(margin + i * (sizeButtonW + gap4),
+                    APPEARANCE_SIZE_OPTION_Y, sizeButtonW, 20,
+                    KeiAppearance.translatable(key, sizeValue), b -> applyFontSize(sizeValue),
+                    KeiButton.Variant.OPTION);
+            sizeButton.setSelected(safeFontSize() == sizeValue);
+            this.addRenderableWidget(sizeButton);
         }
+    }
+
+    private int confirmSwitchX(int margin) {
+        return margin + KeiAppearance.textWidth(this.font,
+                I18n.get("kei.settings.permissions.confirm_label")) + 10;
     }
 
     private void initPermissionTab(int margin, int contentW) {
@@ -237,26 +274,26 @@ public final class KeiSettingsScreen extends Screen {
         int buttonW = Math.min(170, Math.max(96, contentW / 3));
         for (int i = 0; i < levels.length; i++) {
             final String level = levels[i];
-            String label = (level.equals(current) ? "● " : "○ ") + I18n.get("kei.settings.permissions." + level);
-            this.addRenderableWidget(Button.builder(KeiAppearance.literal(label), b -> applyPermission(level))
-                    .bounds(margin, 72 + i * 26, buttonW, 18).build());
+            KeiButton button = new KeiButton(margin, PERMISSIONS_LEVEL_Y + i * PERMISSIONS_LEVEL_GAP,
+                    buttonW, 20, KeiAppearance.translatable("kei.settings.permissions." + level),
+                    b -> applyPermission(level), KeiButton.Variant.OPTION);
+            button.setSelected(level.equals(current));
+            this.addRenderableWidget(button);
         }
-        boolean confirm = safeConfirmWrites();
-        String confirmLabel = I18n.get(confirm ? "kei.settings.permissions.confirm_on"
-                : "kei.settings.permissions.confirm_off");
-        this.addRenderableWidget(Button.builder(KeiAppearance.literal(confirmLabel), b -> toggleConfirmWrites())
-                .bounds(margin, 196, Math.min(contentW, 320), 18).build());
+        this.addRenderableWidget(new KeiSwitch(confirmSwitchX(margin), PERMISSIONS_CONFIRM_Y, 32, 16,
+                safeConfirmWrites(), KeiAppearance.translatable("kei.settings.permissions.confirm_label"),
+                this::applyConfirmWrites));
     }
 
     private void initAboutTab(int margin, int contentW) {
         int buttonW = Math.min(contentW, 260);
         int x = (this.width - buttonW) / 2;
-        this.addRenderableWidget(Button.builder(KeiAppearance.translatable("kei.settings.sponsor.kofi"),
-                ConfirmLinkScreen.confirmLink(KOFI_URL, this, true))
-                .bounds(x, 232, buttonW, 20).build());
-        this.addRenderableWidget(Button.builder(KeiAppearance.translatable("kei.settings.sponsor.github"),
-                ConfirmLinkScreen.confirmLink(REPO_URL, this, true))
-                .bounds(x, 258, buttonW, 20).build());
+        this.addRenderableWidget(new KeiButton(x, 232, buttonW, 20,
+                KeiAppearance.translatable("kei.settings.sponsor.kofi"),
+                ConfirmLinkScreen.confirmLink(KOFI_URL, this, true), KeiButton.Variant.SECONDARY));
+        this.addRenderableWidget(new KeiButton(x, 258, buttonW, 20,
+                KeiAppearance.translatable("kei.settings.sponsor.github"),
+                ConfirmLinkScreen.confirmLink(REPO_URL, this, true), KeiButton.Variant.SECONDARY));
     }
 
     private void switchTab(int newTab) {
@@ -309,9 +346,9 @@ public final class KeiSettingsScreen extends Screen {
         }
     }
 
-    private void toggleConfirmWrites() {
+    private void applyConfirmWrites(boolean value) {
         try {
-            KeiConfig.updateConfirmWrites(!safeConfirmWrites());
+            KeiConfig.updateConfirmWrites(value);
             setStatus(I18n.get("kei.settings.permissions.saved"), false);
             rebuildWidgets();
         } catch (RuntimeException e) {
@@ -351,6 +388,15 @@ public final class KeiSettingsScreen extends Screen {
             KeiConfig.updateFont(safeFontId(), size);
             setStatus(I18n.get("kei.settings.saved"), false);
             rebuildWidgets();
+        } catch (RuntimeException e) {
+            setStatus(I18n.get("kei.settings.error.save", safeMessage(e)), true);
+        }
+    }
+
+    private void applyOpacity(int value) {
+        try {
+            KeiConfig.updateUiOpacity(value);
+            setStatus(I18n.get("kei.settings.saved"), false);
         } catch (RuntimeException e) {
             setStatus(I18n.get("kei.settings.error.save", safeMessage(e)), true);
         }
@@ -401,6 +447,14 @@ public final class KeiSettingsScreen extends Screen {
         }
     }
 
+    private static int safeUiOpacity() {
+        try {
+            return KeiConfig.uiOpacity();
+        } catch (RuntimeException e) {
+            return KeiConfig.DEFAULT_UI_OPACITY;
+        }
+    }
+
     private static String safeMessage(Throwable t) {
         String message = t.getMessage();
         return message == null || message.isBlank() ? t.getClass().getSimpleName() : message;
@@ -408,43 +462,31 @@ public final class KeiSettingsScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        int accent = KeiAppearance.accent();
-        graphics.fill(0, 0, this.width, this.height, COLOR_BG);
-        graphics.fill(0, 0, this.width, 28, COLOR_HEADER_TOP);
-        graphics.fillGradient(0, 0, this.width, 28, COLOR_HEADER_TOP, COLOR_HEADER_BOTTOM);
+        int accent = KeiTheme.accent();
+        graphics.fill(0, 0, this.width, this.height, KeiTheme.bg());
+        graphics.fill(0, 0, this.width, 28, KeiTheme.headerTop());
+        graphics.fillGradient(0, 0, this.width, 28, KeiTheme.headerTop(), KeiTheme.headerBottom());
         graphics.fill(0, 27, this.width, 28, accent);
         KeiAppearance.draw(graphics, this.font, I18n.get("kei.settings.title"), 12, 8, accent, true);
 
         int margin = 16;
         int contentW = Math.max(180, this.width - margin * 2);
         if (tab == 0) {
-            drawLabel(graphics, "kei.settings.api.provider", margin, 58, COLOR_MUTED);
+            drawLabel(graphics, "kei.settings.api.provider", margin, 58, KeiTheme.textMuted());
             if (usesDeepSeek()) {
                 drawWrapped(graphics, I18n.get("kei.settings.api.deepseek_fixed",
-                        KeiConfig.DEFAULT_API_URL, KeiConfig.DEFAULT_MODEL), margin, 136, contentW, 2, COLOR_TEXT);
-                drawWrapped(graphics, I18n.get("kei.settings.api.deepseek_note"), margin, 162, contentW, 2, COLOR_MUTED);
+                        KeiConfig.DEFAULT_API_URL, KeiConfig.DEFAULT_MODEL), margin, 136, contentW, 2, KeiTheme.text());
+                drawWrapped(graphics, I18n.get("kei.settings.api.deepseek_note"), margin, 162, contentW, 2, KeiTheme.textMuted());
             } else {
-                drawLabel(graphics, "kei.settings.api.url", margin, 136, COLOR_MUTED);
-                drawLabel(graphics, "kei.settings.api.model", margin, 174, COLOR_MUTED);
-                drawWrapped(graphics, I18n.get("kei.settings.api.openai_note"), margin, 246, contentW, 2, COLOR_MUTED);
+                drawLabel(graphics, "kei.settings.api.url", margin, 136, KeiTheme.textMuted());
+                drawLabel(graphics, "kei.settings.api.model", margin, 174, KeiTheme.textMuted());
+                drawWrapped(graphics, I18n.get("kei.settings.api.openai_note"), margin, 246, contentW, 2, KeiTheme.textMuted());
             }
-            drawLabel(graphics, "kei.settings.api.key", margin, 98, COLOR_MUTED);
+            drawLabel(graphics, "kei.settings.api.key", margin, 98, KeiTheme.textMuted());
         }
 
         if (tab == 1) {
-            drawLabel(graphics, "kei.settings.theme.title", margin, 58, COLOR_MUTED);
-            String currentTheme = safeThemeColor();
-            for (SwatchHit hit : swatchHits) {
-                int color = KeiColors.parseHex(hit.hex(), 0xFF000000);
-                graphics.fill(hit.x() - 1, hit.y() - 1, hit.x() + hit.w() + 1, hit.y() + hit.h() + 1,
-                        hit.hex().equalsIgnoreCase(currentTheme) ? 0xFFFFFFFF : COLOR_BORDER);
-                graphics.fill(hit.x(), hit.y(), hit.x() + hit.w(), hit.y() + hit.h(), color);
-            }
-            drawLabel(graphics, "kei.settings.theme.custom", margin, 104, COLOR_MUTED);
-            drawLabel(graphics, "kei.settings.font.title", margin, 146, COLOR_MUTED);
-            drawWrapped(graphics, I18n.get("kei.settings.font.preview"), margin + 2, 190, contentW - 4, 2, COLOR_TEXT);
-            drawLabel(graphics, "kei.settings.font_size.title", margin, 220, COLOR_MUTED);
-            drawWrapped(graphics, I18n.get("kei.settings.font.note"), margin, 262, contentW, 3, COLOR_MUTED);
+            renderAppearance(graphics, margin, contentW, mouseX, mouseY);
         }
 
         if (tab == 2) {
@@ -457,29 +499,66 @@ public final class KeiSettingsScreen extends Screen {
 
         if (!statusMessage.isBlank()) {
             KeiAppearance.draw(graphics, this.font, statusMessage, margin, this.height - 42,
-                    statusError ? COLOR_ERROR : COLOR_SUCCESS, false);
+                    statusError ? KeiTheme.danger() : KeiTheme.success(), false);
         }
 
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
+    private void renderAppearance(GuiGraphics graphics, int margin, int contentW, int mouseX, int mouseY) {
+        drawLabel(graphics, "kei.settings.theme.title", margin, 58, KeiTheme.textMuted());
+        String currentTheme = safeThemeColor();
+        for (SwatchHit hit : swatchHits) {
+            boolean selected = hit.hex().equalsIgnoreCase(currentTheme);
+            boolean hovered = mouseX >= hit.x() && mouseX <= hit.x() + hit.w()
+                    && mouseY >= hit.y() && mouseY <= hit.y() + hit.h();
+            int border = selected ? 0xFFFFFFFF : (hovered ? KeiTheme.accent() : KeiTheme.border());
+            int color = KeiColors.parseHex(hit.hex(), 0xFF000000);
+            graphics.fill(hit.x() - 1, hit.y() - 1, hit.x() + hit.w() + 1, hit.y() + hit.h() + 1, border);
+            graphics.fill(hit.x(), hit.y(), hit.x() + hit.w(), hit.y() + hit.h(), color);
+        }
+
+        int colW = appearanceColumnW(contentW);
+        int rightX = margin + colW + APPEARANCE_COL_GAP;
+        int sliderW = appearanceSliderW(contentW);
+        drawLabel(graphics, "kei.settings.theme.custom", margin, APPEARANCE_ROW_LABEL_Y, KeiTheme.textMuted());
+        drawLabel(graphics, "kei.settings.opacity.title", rightX, APPEARANCE_ROW_LABEL_Y, KeiTheme.textMuted());
+        String opacityValue = I18n.get("kei.settings.opacity.value", safeUiOpacity());
+        KeiAppearance.draw(graphics, this.font, opacityValue, rightX + sliderW + 6,
+                APPEARANCE_ROW_Y + Math.max(1, (20 - KeiAppearance.lineHeight()) / 2),
+                KeiTheme.text(), false);
+
+        drawLabel(graphics, "kei.settings.font.title", margin, APPEARANCE_FONT_LABEL_Y, KeiTheme.textMuted());
+        drawWrapped(graphics, I18n.get("kei.settings.font.preview"), margin + 2, APPEARANCE_PREVIEW_Y,
+                contentW - 4, 2, KeiTheme.text());
+        drawLabel(graphics, "kei.settings.font_size.title", margin, APPEARANCE_SIZE_LABEL_Y, KeiTheme.textMuted());
+        drawWrapped(graphics, I18n.get("kei.settings.font.note"), margin, APPEARANCE_NOTE_Y,
+                contentW, 3, KeiTheme.textMuted());
+    }
+
     private void renderPermissions(GuiGraphics graphics, int margin, int contentW) {
-        drawLabel(graphics, "kei.settings.permissions.title", margin, 58, COLOR_MUTED);
+        drawLabel(graphics, "kei.settings.permissions.title", margin, 58, KeiTheme.textMuted());
         int buttonW = Math.min(170, Math.max(96, contentW / 3));
         int descX = margin + buttonW + 8;
         int descW = Math.max(80, contentW - buttonW - 8);
         String[] levels = {"observe", "play", "operator"};
         for (int i = 0; i < levels.length; i++) {
-            int y = 72 + i * 26;
+            int y = PERMISSIONS_LEVEL_Y + i * PERMISSIONS_LEVEL_GAP;
             drawWrappedAt(graphics, I18n.get("kei.settings.permissions." + levels[i] + ".desc"),
-                    descX, y + 2, descW, 2, COLOR_TEXT);
+                    descX, y + 2, descW, 2, KeiTheme.text());
         }
         drawWrappedAt(graphics, I18n.get("kei.settings.permissions.warning"),
-                margin, 156, contentW, 2, COLOR_ERROR);
+                margin, 156, contentW, 2, KeiTheme.danger());
+
+        drawLabel(graphics, "kei.settings.permissions.confirm_label", margin,
+                PERMISSIONS_CONFIRM_Y + 2, KeiTheme.textMuted());
+        String toggleText = I18n.get(safeConfirmWrites() ? "kei.settings.toggle.on" : "kei.settings.toggle.off");
+        KeiAppearance.draw(graphics, this.font, toggleText, confirmSwitchX(margin) + 32 + 6,
+                PERMISSIONS_CONFIRM_Y + 2, safeConfirmWrites() ? KeiTheme.success() : KeiTheme.textMuted(), false);
     }
 
     private void drawAbout(GuiGraphics graphics, int margin, int contentW) {
-        int accent = KeiAppearance.accent();
+        int accent = KeiTheme.accent();
         String version;
         try {
             version = ModList.get().getModContainerById(MyKeiMod.MOD_ID)
@@ -490,18 +569,21 @@ public final class KeiSettingsScreen extends Screen {
         int y = 58;
         KeiAppearance.draw(graphics, this.font, I18n.get("kei.settings.about.name"), margin, y, accent, true);
         y += 16;
-        y = drawWrappedAt(graphics, I18n.get("kei.settings.about.tagline"), margin, y, contentW, 3, COLOR_TEXT);
+        y = drawWrappedAt(graphics, I18n.get("kei.settings.about.tagline"), margin, y, contentW, 3, KeiTheme.text());
         y += 6;
-        KeiAppearance.draw(graphics, this.font, I18n.get("kei.settings.about.version", version), margin, y, COLOR_MUTED, false);
+        KeiAppearance.draw(graphics, this.font, I18n.get("kei.settings.about.version", version), margin, y,
+                KeiTheme.textMuted(), false);
         y += KeiAppearance.lineHeight() + 2;
-        KeiAppearance.draw(graphics, this.font, I18n.get("kei.settings.about.author"), margin, y, COLOR_MUTED, false);
+        KeiAppearance.draw(graphics, this.font, I18n.get("kei.settings.about.author"), margin, y,
+                KeiTheme.textMuted(), false);
         y += KeiAppearance.lineHeight() + 2;
-        KeiAppearance.draw(graphics, this.font, I18n.get("kei.settings.about.license"), margin, y, COLOR_MUTED, false);
+        KeiAppearance.draw(graphics, this.font, I18n.get("kei.settings.about.license"), margin, y,
+                KeiTheme.textMuted(), false);
         y += KeiAppearance.lineHeight() + 8;
         KeiAppearance.draw(graphics, this.font, I18n.get("kei.settings.sponsor.title"), margin, y, accent, true);
         y += KeiAppearance.lineHeight() + 2;
         drawWrappedAt(graphics, I18n.get("kei.settings.sponsor.text", "ko-fi.com/qwqwind520"),
-                margin, y, contentW, 3, COLOR_TEXT);
+                margin, y, contentW, 3, KeiTheme.text());
     }
 
     private void drawLabel(GuiGraphics graphics, String key, int x, int y, int color) {
