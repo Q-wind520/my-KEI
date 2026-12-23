@@ -22,4 +22,12 @@ public interface KnowledgeBase {
     List<JsonObject> questChapters(int limit) throws Exception;
 
     Optional<JsonObject> questChapter(String query, int limit, int offset) throws Exception;
+
+    default QuestProgressRegistry questProgressRegistry() {
+        return QuestProgressRegistry.empty();
+    }
+
+    default Optional<JsonObject> questProgress(String chapter, String filter, int limit, int offset) throws Exception {
+        return Optional.empty();
+    }
 }

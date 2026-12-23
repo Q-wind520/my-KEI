@@ -67,6 +67,7 @@ import top.qwind.mykei.tool.knowledge.LogsTailTool;
 import top.qwind.mykei.tool.knowledge.ModsListTool;
 import top.qwind.mykei.tool.knowledge.QuestChapterTool;
 import top.qwind.mykei.tool.knowledge.QuestChaptersTool;
+import top.qwind.mykei.tool.knowledge.QuestProgressTool;
 import top.qwind.mykei.tool.knowledge.QuestsSearchTool;
 import top.qwind.mykei.tool.knowledge.RecipesCraftableTool;
 import top.qwind.mykei.tool.knowledge.RecipesLookupTool;
@@ -214,6 +215,7 @@ public final class KeiService {
         registry.register(new QuestsSearchTool(knowledge));
         registry.register(new QuestChaptersTool(knowledge));
         registry.register(new QuestChapterTool(knowledge));
+        registry.register(new QuestProgressTool(knowledge));
 
         Path logFile = gameDir.resolve("logs").resolve("latest.log");
         registry.setLiveSecretSupplier(KeiConfig::apiKey);

@@ -22,6 +22,8 @@ class KnowledgeToolsTest {
         final List<String> calls = new ArrayList<>();
         int lastLimit = -1;
         String lastQuery = "";
+        String lastFilter = "";
+        int lastOffset = -1;
 
         private List<JsonObject> one(String key) {
             JsonObject object = new JsonObject();
@@ -105,6 +107,26 @@ class KnowledgeToolsTest {
             }
             JsonObject object = new JsonObject();
             object.addProperty("chapter", query);
+            object.addProperty("offset", offset);
+            return Optional.of(object);
+        }
+
+        @Override
+        public Optional<JsonObject> questProgress(String chapter, String filter, int limit, int offset) {
+            calls.add("questProgress");
+            lastQuery = chapter;
+            lastFilter = filter;
+            lastLimit = limit;
+            lastOffset = offset;
+            if ("missing".equals(chapter)) {
+                return Optional.empty();
+            }
+            JsonObject object = new JsonObject();
+            object.addProperty("provider", "fake");
+            object.addProperty("progressAvailable", true);
+            object.addProperty("chapter", chapter);
+            object.addProperty("filter", filter);
+            object.addProperty("limit", limit);
             object.addProperty("offset", offset);
             return Optional.of(object);
         }
@@ -216,6 +238,24 @@ class KnowledgeToolsTest {
         assertTrue(dataString(chapterResult).contains("\"offset\":4"));
         assertFalse(chapter.execute(args("query", "missing")).ok());
         assertFalse(chapter.execute(new JsonObject()).ok());
+
+        QuestProgressTool progress = new QuestProgressTool(kb);
+        assertBasicTool(progress, "quests.progress");
+        JsonObject progressArgs = args("chapter", "genesis", "filter", "completed");
+        progressArgs.addProperty("limit", 999);
+        progressArgs.addProperty("offset", -3);
+        ToolResult progressResult = progress.execute(progressArgs);
+        assertTrue(progressResult.ok(), progressResult.error());
+        assertEquals("questProgress", kb.calls.get(kb.calls.size() - 1));
+        assertEquals("genesis", kb.lastQuery);
+        assertEquals("completed", kb.lastFilter);
+        assertEquals(100, kb.lastLimit);
+        assertEquals(0, kb.lastOffset);
+        assertTrue(dataString(progressResult).contains("\"provider\":\"fake\""));
+        assertTrue(progress.inputSchema().getAsJsonObject("properties").getAsJsonObject("filter")
+                .getAsJsonArray("enum").size() >= 4);
+        assertFalse(progress.execute(args("filter", "bogus")).ok());
+        assertFalse(progress.execute(args("chapter", "missing")).ok());
     }
 
     @Test

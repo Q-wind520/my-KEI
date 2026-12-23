@@ -44,6 +44,7 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
     }
 
     private final Path gameDir;
+    private final QuestProgressRegistry questProgressRegistry;
     private volatile List<ItemEntry> items;
     private volatile RecipeIndex recipeIndex;
     private volatile List<ModEntry> mods;
@@ -51,6 +52,7 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
 
     public MinecraftKnowledgeBase(Path gameDir) {
         this.gameDir = gameDir;
+        this.questProgressRegistry = QuestProgressRegistry.defaults();
     }
 
     @Override
@@ -294,7 +296,9 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
         if (index.chapters().isEmpty()) {
             return legacyQuestSnippets(query.trim(), limit);
         }
-        return index.search(query.trim(), Math.min(50, limit));
+        List<JsonObject> results = index.search(query.trim(), Math.min(50, limit));
+        attachProgress(results);
+        return results;
     }
 
     @Override
@@ -302,7 +306,55 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
         if (limit <= 0 || gameDir == null) {
             return List.of();
         }
-        return ensureQuests().chapterSummaries(Math.min(100, limit));
+        FtbQuestIndex index = ensureQuests();
+        List<JsonObject> summaries = index.chapterSummaries(Math.min(100, limit));
+        if (summaries.isEmpty()) {
+            return summaries;
+        }
+        Map<String, FtbQuestParser.Chapter> byFile = new LinkedHashMap<>();
+        List<String> ids = new ArrayList<>();
+        for (JsonObject summary : summaries) {
+            String file = summary.has("file") ? summary.get("file").getAsString() : "";
+            Optional<FtbQuestParser.Chapter> chapter = index.chapterByFilename(file);
+            if (chapter.isPresent()) {
+                byFile.put(file, chapter.get());
+                for (FtbQuestParser.Quest quest : chapter.get().quests()) {
+                    ids.add(quest.id());
+                }
+            }
+        }
+        QuestProgressRegistry.Snapshot snapshot = questProgressRegistry.read(ids);
+        if (snapshot.available()) {
+            Map<String, QuestProgressProvider.QuestProgress> progress = snapshot.progress();
+            for (JsonObject summary : summaries) {
+                String file = summary.has("file") ? summary.get("file").getAsString() : "";
+                FtbQuestParser.Chapter chapter = byFile.get(file);
+                if (chapter == null) {
+                    continue;
+                }
+                int completed = 0;
+                int inProgress = 0;
+                int unclaimed = 0;
+                for (FtbQuestParser.Quest quest : chapter.quests()) {
+                    QuestProgressProvider.QuestProgress value = progress.get(quest.id());
+                    if (value == null) {
+                        continue;
+                    }
+                    if (value.completed()) {
+                        completed++;
+                    } else if (value.started()) {
+                        inProgress++;
+                    }
+                    if (value.unclaimedRewards()) {
+                        unclaimed++;
+                    }
+                }
+                summary.addProperty("completedCount", completed);
+                summary.addProperty("inProgressCount", inProgress);
+                summary.addProperty("unclaimedRewardsCount", unclaimed);
+            }
+        }
+        return summaries;
     }
 
     @Override
@@ -310,7 +362,215 @@ public final class MinecraftKnowledgeBase implements KnowledgeBase {
         if (query == null || query.isBlank() || gameDir == null) {
             return Optional.empty();
         }
-        return ensureQuests().chapter(query.trim(), Math.max(0, Math.min(100, limit)), Math.max(0, offset));
+        FtbQuestIndex index = ensureQuests();
+        Optional<JsonObject> result = index.chapter(query.trim(),
+                Math.max(0, Math.min(100, limit)), Math.max(0, offset));
+        if (result.isEmpty()) {
+            return result;
+        }
+        JsonObject chapterJson = result.get();
+        if (chapterJson.has("quests") && chapterJson.get("quests").isJsonArray()) {
+            JsonArray pageQuests = chapterJson.getAsJsonArray("quests");
+            List<String> pageIds = new ArrayList<>();
+            for (int i = 0; i < pageQuests.size(); i++) {
+                JsonObject quest = pageQuests.get(i).getAsJsonObject();
+                if (quest.has("id")) {
+                    pageIds.add(quest.get("id").getAsString());
+                }
+            }
+            attachProgress(pageQuests);
+        }
+        Optional<FtbQuestParser.Chapter> full = index.findChapter(query);
+        if (full.isPresent()) {
+            List<String> allIds = new ArrayList<>();
+            for (FtbQuestParser.Quest quest : full.get().quests()) {
+                allIds.add(quest.id());
+            }
+            QuestProgressRegistry.Snapshot snapshot = questProgressRegistry.read(allIds);
+            if (snapshot.available()) {
+                Map<String, QuestProgressProvider.QuestProgress> progress = snapshot.progress();
+                int completed = 0;
+                int inProgress = 0;
+                int unclaimed = 0;
+                for (String id : allIds) {
+                    QuestProgressProvider.QuestProgress value = progress.get(id);
+                    if (value == null) {
+                        continue;
+                    }
+                    if (value.completed()) {
+                        completed++;
+                    } else if (value.started()) {
+                        inProgress++;
+                    }
+                    if (value.unclaimedRewards()) {
+                        unclaimed++;
+                    }
+                }
+                chapterJson.addProperty("completedCount", completed);
+                chapterJson.addProperty("inProgressCount", inProgress);
+                chapterJson.addProperty("unclaimedRewardsCount", unclaimed);
+            }
+        }
+        return Optional.of(chapterJson);
+    }
+
+    @Override
+    public QuestProgressRegistry questProgressRegistry() {
+        return questProgressRegistry;
+    }
+
+    @Override
+    public Optional<JsonObject> questProgress(String chapter, String filter, int limit, int offset) throws Exception {
+        if (gameDir == null) {
+            return Optional.empty();
+        }
+        FtbQuestIndex index = ensureQuests();
+        if (index.chapters().isEmpty()) {
+            return Optional.empty();
+        }
+        List<FtbQuestParser.Chapter> scope;
+        String chapterQuery = chapter == null ? "" : chapter.trim();
+        if (!chapterQuery.isEmpty()) {
+            Optional<FtbQuestParser.Chapter> found = index.findChapter(chapterQuery);
+            if (found.isEmpty()) {
+                return Optional.empty();
+            }
+            scope = List.of(found.get());
+        } else {
+            List<FtbQuestParser.Chapter> all = new ArrayList<>(index.chapters());
+            all.sort(Comparator.comparing(FtbQuestParser.Chapter::groupTitle)
+                    .thenComparingInt(FtbQuestParser.Chapter::orderIndex)
+                    .thenComparing(FtbQuestParser.Chapter::filename));
+            scope = all;
+        }
+        List<String> allIds = new ArrayList<>();
+        for (FtbQuestParser.Chapter c : scope) {
+            for (FtbQuestParser.Quest q : c.quests()) {
+                allIds.add(q.id());
+            }
+        }
+        QuestProgressRegistry.Snapshot snapshot = questProgressRegistry.read(allIds);
+        String normalizedFilter = filter == null || filter.isBlank()
+                ? "all" : filter.trim().toLowerCase(Locale.ROOT);
+        int safeLimit = Math.max(1, Math.min(100, limit));
+        int safeOffset = Math.max(0, offset);
+
+        JsonObject data = new JsonObject();
+        data.addProperty("provider", snapshot.provider());
+        data.addProperty("progressAvailable", snapshot.available());
+        if (!snapshot.error().isBlank()) {
+            data.addProperty("progressError", snapshot.error());
+        }
+        JsonObject summary = new JsonObject();
+        summary.addProperty("chapters", scope.size());
+        summary.addProperty("quests", allIds.size());
+
+        List<JsonObject> matching = new ArrayList<>();
+        if (snapshot.available()) {
+            int completed = 0;
+            int inProgress = 0;
+            int notStarted = 0;
+            int unclaimed = 0;
+            Map<String, QuestProgressProvider.QuestProgress> progress = snapshot.progress();
+            for (FtbQuestParser.Chapter c : scope) {
+                for (FtbQuestParser.Quest q : c.quests()) {
+                    QuestProgressProvider.QuestProgress value = progress.get(q.id());
+                    boolean isCompleted = value != null && value.completed();
+                    boolean isStarted = value != null && value.started();
+                    boolean hasUnclaimed = value != null && value.unclaimedRewards();
+                    if (isCompleted) {
+                        completed++;
+                    } else if (isStarted) {
+                        inProgress++;
+                    } else {
+                        notStarted++;
+                    }
+                    if (hasUnclaimed) {
+                        unclaimed++;
+                    }
+                    boolean matches = switch (normalizedFilter) {
+                        case "completed" -> isCompleted;
+                        case "in_progress" -> isStarted && !isCompleted;
+                        case "not_started" -> !isStarted && !isCompleted;
+                        case "unclaimed" -> hasUnclaimed;
+                        default -> true;
+                    };
+                    if (!matches) {
+                        continue;
+                    }
+                    JsonObject item = new JsonObject();
+                    item.addProperty("id", q.id());
+                    item.addProperty("title", FtbQuestIndex.displayTitle(q));
+                    item.addProperty("chapter", c.filename());
+                    item.addProperty("chapterTitle", c.title());
+                    item.addProperty("group", c.groupTitle());
+                    if (value != null) {
+                        value.writeTo(item);
+                    }
+                    matching.add(item);
+                }
+            }
+            summary.addProperty("completed", completed);
+            summary.addProperty("inProgress", inProgress);
+            summary.addProperty("notStarted", notStarted);
+            summary.addProperty("unclaimedRewards", unclaimed);
+        }
+        data.add("summary", summary);
+        data.addProperty("filter", normalizedFilter);
+        data.addProperty("offset", safeOffset);
+        data.addProperty("total", matching.size());
+        int start = Math.min(safeOffset, matching.size());
+        int end = Math.min(matching.size(), start + safeLimit);
+        JsonArray page = new JsonArray();
+        for (int i = start; i < end; i++) {
+            page.add(matching.get(i));
+        }
+        data.addProperty("returned", page.size());
+        data.add("quests", page);
+        if (end < matching.size()) {
+            data.addProperty("hasMore", true);
+            data.addProperty("nextOffset", end);
+        }
+        questProgressRegistry.currentScreen().ifPresent(screen -> data.add("currentScreen", screen));
+        return Optional.of(data);
+    }
+
+    private void attachProgress(List<JsonObject> quests) {
+        if (quests == null || quests.isEmpty()) {
+            return;
+        }
+        List<String> ids = new ArrayList<>();
+        for (JsonObject quest : quests) {
+            if (quest != null && quest.has("id")) {
+                ids.add(quest.get("id").getAsString());
+            }
+        }
+        if (ids.isEmpty()) {
+            return;
+        }
+        Map<String, QuestProgressProvider.QuestProgress> progress = questProgressRegistry.read(ids).progress();
+        for (JsonObject quest : quests) {
+            if (quest == null || !quest.has("id")) {
+                continue;
+            }
+            QuestProgressProvider.QuestProgress value = progress.get(quest.get("id").getAsString());
+            if (value != null) {
+                value.writeTo(quest);
+            }
+        }
+    }
+
+    private void attachProgress(JsonArray quests) {
+        if (quests == null || quests.isEmpty()) {
+            return;
+        }
+        List<JsonObject> list = new ArrayList<>();
+        for (int i = 0; i < quests.size(); i++) {
+            if (quests.get(i).isJsonObject()) {
+                list.add(quests.get(i).getAsJsonObject());
+            }
+        }
+        attachProgress(list);
     }
 
     private FtbQuestIndex ensureQuests() {

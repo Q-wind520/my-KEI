@@ -143,7 +143,7 @@ requiresConfirmation / alwaysConfirm / mutating, preview(args), execute(args, ct
 - 启动/进入世界后异步构建，带进度与失败降级：
   - **物品**：注册表 ID、本地化名（含中文）、tooltip（含从语言文件补齐的 `<descriptionId>.tooltip.*` 折叠说明）、标签、所属模组显示名
   - **配方**：原版 `RecipeManager` 起步；精确物品 ID 查询只匹配该 ID，避免按模组分词误匹配；EMI / JEI / 模组自定义配方（GregTech）接入作为后续验证项
-  - **任务**：已实现 lenient SNBT 解析 `config/ftbquests/quests`（章节分组/标题/描述/任务/奖励/依赖，支持颜色码/JSON 文本组件/`itemfilters`/非物品任务），提供 `quests.search`（结构化检索）、`quests.chapters`（章节列表）、`quests.chapter`（分页详情）；玩家任务进度优先走 FTB Quests API（待接），缺失时降级读文件
+  - **任务**：已实现 lenient SNBT 解析 `config/ftbquests/quests`（章节分组/标题/描述/任务/奖励/依赖，支持颜色码/JSON 文本组件/`itemfilters`/非物品任务），提供 `quests.search`（结构化检索）、`quests.chapters`（章节列表）、`quests.chapter`（分页详情）；玩家任务进度通过可选 `QuestProgressProvider`/`QuestProgressRegistry` 读取，FTB Quests 作为首个 provider 经反射读取客户端同步的 `ClientQuestFile.selfTeamData`（完成/进行中/未开始、`getRelativeProgress` 百分比、开始/完成时间、未领取奖励），不增加编译依赖、不依赖打开任务书页面；提供 `quests.progress`（汇总/筛选/分页/当前查看任务）并给 `quests.search/chapters/chapter` 附加实时进度字段；没有 provider 或数据未同步时 `progressAvailable=false`，缺失时降级读文件
   - **模组**：模组列表、版本、modid、名称
   - **日志/配置**：按需读取，不常驻内存
 - 检索：支持中文与英文；**避免 AURA 式纯整串 `contains` 的弱点**：采用分词/二元组/子串混合 + 别名映射（物品中文名/英文名/ID），LLM 可先把问题改写为候选关键词再检索；结果返回精简片段 + ID + 来源。
@@ -286,7 +286,7 @@ Java 包名已确认为 `top.qwind.mykei`；当前没有 `script/` 与 `integrat
 ## 7. 风险与待验证点
 
 1. **GregTech / 模组配方读取**：当前仅接原版 `RecipeManager`；GTCEu Modern 配方未必都在其中，需要验证 EMI API、GTCEu recipe API 或 KubeJS 数据的接入方式（Monifactory 独立副本兼容性冒烟仍待做）。
-2. **FTB Quests 进度 API**：任务书 SNBT 文本解析已完成并在 Monifactory 任务书验证；玩家任务进度 API 尚未接入，可用性待验证。
+2. **FTB Quests 进度 API**：任务书 SNBT 文本解析已完成并在 Monifactory 验证；进度读取通过可选反射 provider 接入客户端同步的 TeamData（`quests.progress`），其他任务书模组需新增 `QuestProgressProvider`，未知模组只能走定义/截图兜底。
 3. **Rhino 沙箱逃逸风险**：M5 尚未开始；后续需写安全测试（禁止 `java.type`、`Packages`、反射、文件、网络），并设置指令/时间预算。
 4. **DeepSeek tool calling / 流式**：tool calls、多轮工具调用与图片输入已在 `deepseek-flash` 实测；当前只实现非流式，流式 delta 尚未实现。
 5. **GUI 操作与设置修改**：设置/配置写入流程已实现并验证；Screen 控件/槽位反射在 221 模组 Monifactory 环境的兼容性仍待独立副本冒烟，模组自定义 Screen 仅尽力支持。
@@ -317,5 +317,6 @@ Java 包名已确认为 `top.qwind.mykei`；当前没有 `script/` 与 `integrat
 | 实测补齐（2026-12-22） | 修正确认策略（play 工具在 operator 下也可会话允许；operator 工具仍逐次确认）、`maxToolRounds` 默认 32、`command.run` 批量命令、`player.move_to/look_at/rotate`、`block.use_many`、`container.take_all/put_all`；210 单测通过 |
 | 测试精简（2026-12-23） | 删除 7 个低价值/重复用例（元数据与 schema、默认值、纯格式化/字符串辅助、与现有测试重复的集成/兼容覆盖），将最大命令长度边界并入 `CommandRunToolTest`；210 单测通过 |
 | 外观改造（2026-12-23） | 原创 SVG 光环图标接入模组列表/README/KEI OS 顶栏；`KeiTheme` token + 自绘控件层（按钮/输入框/选项卡/开关/滑条）替换原版控件，新增 `uiOpacity`（40–100，默认 100）设置；216 单测通过 |
-| 长程任务与表格/全部接受（2026-12-23） | `maxToolRounds` 默认 64（范围 1–256）；Markdown 增加 GFM 管道表格渲染（块级边界终止、反斜杠转义、窄宽动态内边距、消息渲染缓存）；确认卡新增 `ALLOW_ALL`「全部接受」按钮（全权限、本会话后续免确认，顶栏提示可撤销，审计记录 approval 来源）；修复确认卡多行操作警告重叠、滑条步进吸附、主界面窄宽度输入框/按钮重叠；右侧栏改为按钮轨可收起/展开；232 单测通过 |
-| 当前阶段 | M0–M2 核心 + 全能三阶段 + 实测后 play 能力补齐 + 暗色终端 UI 控件统一 + 长程任务/表格/全部接受/可收起右侧栏已实现并通过 232 个单测；标签 `v2.0.ef08419` 已推送；后续待人工复测、Monifactory 兼容性冒烟与发布状态确认 |
+| 长程任务与表格/全部接受（2026-12-23） | `maxToolRounds` 默认 64（范围 1–256）；Markdown 增加 GFM 管道表格渲染（块级边界终止、反斜杠转义、窄宽动态内边距、消息渲染缓存）；确认卡新增 `ALLOW_ALL`「全部接受」按钮（全权限、本会话后续免确认，顶栏提示可撤销，审计记录 approval 来源）；修复确认卡多行操作警告重叠、滑条步进吸附、主界面窄宽度输入框/按钮重叠；右侧栏改为 `1/2/3` 互斥 tab 按钮轨（再次点击当前 tab 收起，各数据项独立小卡片，上下文进度条/模型上限，缓存命中率无进度条，现实时间卡片，溢出可滚动）；232 单测通过 |
+| 任务书进度（2026-12-23） | 新增可选 `QuestProgressProvider`/`QuestProgressRegistry` 抽象与 FTB Quests 进度 provider（反射读取客户端同步 TeamData：完成/进行中/未开始、百分比、时间、未领取奖励；不依赖打开任务书页面，不增加编译依赖）；`quests.search/chapters/chapter` 附加实时进度，新增 `quests.progress`（汇总/筛选/分页/当前查看任务），其他任务书模组后续只需加 provider，未适配时降级定义/截图；234 单测通过 |
+| 当前阶段 | M0–M2 核心 + 全能三阶段 + 实测后 play 能力补齐 + 暗色终端 UI 控件统一 + 长程任务/表格/全部接受/可收起右侧栏/任务书进度 provider 已实现并通过 234 个单测；标签 `v2.0.ef08419` 已推送；后续待人工复测、Monifactory 兼容性冒烟与发布状态确认 |

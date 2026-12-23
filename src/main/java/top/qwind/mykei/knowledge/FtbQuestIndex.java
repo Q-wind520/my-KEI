@@ -89,7 +89,7 @@ public final class FtbQuestIndex {
         return chapter(query, 100, 0);
     }
 
-    public Optional<JsonObject> chapter(String query, int limit, int offset) {
+    public Optional<FtbQuestParser.Chapter> findChapter(String query) {
         if (query == null || query.isBlank()) {
             return Optional.empty();
         }
@@ -109,9 +109,27 @@ public final class FtbQuestIndex {
                 }
             }
         }
-        if (found == null) {
+        return Optional.ofNullable(found);
+    }
+
+    public Optional<FtbQuestParser.Chapter> chapterByFilename(String filename) {
+        if (filename == null || filename.isBlank()) {
             return Optional.empty();
         }
+        for (FtbQuestParser.Chapter chapter : chapters) {
+            if (chapter.filename().equalsIgnoreCase(filename)) {
+                return Optional.of(chapter);
+            }
+        }
+        return Optional.empty();
+    }
+
+    public Optional<JsonObject> chapter(String query, int limit, int offset) {
+        Optional<FtbQuestParser.Chapter> foundChapter = findChapter(query);
+        if (foundChapter.isEmpty()) {
+            return Optional.empty();
+        }
+        FtbQuestParser.Chapter found = foundChapter.get();
         int start = Math.max(0, offset);
         int pageSize = Math.max(0, limit);
         JsonObject object = new JsonObject();
@@ -140,7 +158,7 @@ public final class FtbQuestIndex {
         return Optional.of(object);
     }
 
-    private JsonObject questJson(FtbQuestParser.Chapter chapter, FtbQuestParser.Quest quest) {
+    public JsonObject questJson(FtbQuestParser.Chapter chapter, FtbQuestParser.Quest quest) {
         return questJson(chapter, quest, DESCRIPTION_LIMIT);
     }
 
@@ -177,7 +195,7 @@ public final class FtbQuestIndex {
         return object;
     }
 
-    private static String displayTitle(FtbQuestParser.Quest quest) {
+    public static String displayTitle(FtbQuestParser.Quest quest) {
         if (!quest.title().isBlank()) {
             return quest.title();
         }
