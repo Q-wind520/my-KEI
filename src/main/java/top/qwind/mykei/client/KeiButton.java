@@ -142,7 +142,7 @@ public class KeiButton extends Button {
                 } else if (selected) {
                     fill = pressed ? KeiTheme.withUiOpacity(KeiColors.mix(KeiTheme.accent(), 0xFF1B1318, 0.32))
                             : KeiTheme.selectedBg();
-                    border = focused ? KeiTheme.accentBright() : KeiTheme.accent();
+                    border = focused || hovered ? KeiTheme.accentBright() : KeiTheme.accent();
                     textColor = KeiTheme.accentBright();
                 } else {
                     fill = pressed ? KeiTheme.surfaceActive() : (hovered ? KeiTheme.surface() : KeiTheme.card());

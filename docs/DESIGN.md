@@ -201,7 +201,7 @@ requiresConfirmation / alwaysConfirm / mutating, preview(args), execute(args, ct
 | `operator` | play + Minecraft 命令、设置/配置写入与回滚（脚本写入/运行为 M5 规划，尚未实现） |
 
 - 默认值（已确认）：首次启动 `observe`，玩家在 `/kei` 设置中切到 `play`；`operator` 需要显式开启并警告。
-- 确认策略：PLAY 写操作默认逐次确认并可选择“本次会话允许”（即使当前权限为 `operator` 也按此规则）；OPERATOR 级工具（`command.run`、`config.write`、`settings.set`、`settings.rollback`）每次单独确认、禁止会话允许。`confirmWrites=false` 只跳过 PLAY 写操作确认；`web.search` 作为 ALWAYS 确认工具默认始终需要确认。新增 `ALLOW_ALL`（「全部接受」）：在所有权限级别的确认卡可用，点击后本会话后续所有确认（含 operator 与 ALWAYS 工具）直接跳过，无需二次确认；`clearSessionApprovals()`（新建/切换/删除会话）会清除该状态。生效时顶栏显示可点击的「全部接受 ×」提示，点击可立即撤销本会话全部自动接受；审计记录增加 `approval` 字段（`prompted`/`allow_all`/`session`/`confirm_off`/`none`）区分批准来源。聊天消息渲染结果按消息内容/会话/聊天宽度/字号/强调色缓存，避免每帧重复解析 Markdown 与表格。Markdown 表格解析支持块级边界终止、反斜杠转义与窄宽动态内边距。
+- 确认策略：PLAY 写操作默认逐次确认并可选择“本次会话允许”（即使当前权限为 `operator` 也按此规则）；OPERATOR 级工具（`command.run`、`config.write`、`settings.set`、`settings.rollback`）每次单独确认、禁止会话允许。`confirmWrites=false` 只跳过 PLAY 写操作确认；`web.search` 作为 ALWAYS 确认工具默认始终需要确认。新增 `ALLOW_ALL`（「全部接受」）：在所有权限级别的确认卡可用，点击后本会话后续所有确认（含 operator 与 ALWAYS 工具）直接跳过，无需二次确认；`clearSessionApprovals()`（新建/切换/删除会话）会清除该状态。生效时顶栏始终保留可点击的「全部接受 ×」提示（空间不足时优先裁剪 meta 文本，不隐藏提示），点击可立即撤销本会话后续自动接受（已进入执行的当前工具调用会正常结束）；审计记录增加 `approval` 字段（`prompted`/`allow_all`/`session`/`confirm_off`/`none`）区分批准来源。聊天消息渲染结果按消息内容/会话/聊天宽度/字号/强调色缓存，避免每帧重复解析 Markdown 与表格。Markdown 表格解析支持块级边界终止、反斜杠转义与窄宽动态内边距。
 - 网络搜索没有独立开关；虽为只读外部访问，仍须玩家显式允许（一次/本次会话）后才可发起。
 - 审计日志：`mykei/audit/YYYY-MM-DD.jsonl`，记录工具、参数摘要、权限、确认结果、耗时、错误。
 - 停止/取消：`/kei stop`、UI 停止按钮、动作进行中 `Esc`/关闭 KEI OS、玩家真实键鼠输入；独立紧急停止快捷键尚未实现。
@@ -317,5 +317,5 @@ Java 包名已确认为 `top.qwind.mykei`；当前没有 `script/` 与 `integrat
 | 实测补齐（2026-12-22） | 修正确认策略（play 工具在 operator 下也可会话允许；operator 工具仍逐次确认）、`maxToolRounds` 默认 32、`command.run` 批量命令、`player.move_to/look_at/rotate`、`block.use_many`、`container.take_all/put_all`；210 单测通过 |
 | 测试精简（2026-12-23） | 删除 7 个低价值/重复用例（元数据与 schema、默认值、纯格式化/字符串辅助、与现有测试重复的集成/兼容覆盖），将最大命令长度边界并入 `CommandRunToolTest`；210 单测通过 |
 | 外观改造（2026-12-23） | 原创 SVG 光环图标接入模组列表/README/KEI OS 顶栏；`KeiTheme` token + 自绘控件层（按钮/输入框/选项卡/开关/滑条）替换原版控件，新增 `uiOpacity`（40–100，默认 100）设置；216 单测通过 |
-| 长程任务与表格/全部接受（2026-12-23） | `maxToolRounds` 默认 64（范围 1–256）；Markdown 增加 GFM 管道表格渲染（块级边界终止、反斜杠转义、窄宽动态内边距、消息渲染缓存）；确认卡新增 `ALLOW_ALL`「全部接受」按钮（全权限、本会话后续免确认，顶栏提示可撤销，审计记录 approval 来源）；修复确认卡多行操作警告重叠、滑条步进吸附、主界面窄宽度输入框/按钮重叠；右侧栏改为按钮轨可收起/展开；229 单测通过 |
-| 当前阶段 | M0–M2 核心 + 全能三阶段 + 实测后 play 能力补齐 + 暗色终端 UI 控件统一 + 长程任务/表格/全部接受/可收起右侧栏已实现并通过 229 个单测；标签 `v2.0.ef08419` 已推送；后续待人工复测、Monifactory 兼容性冒烟与发布状态确认 |
+| 长程任务与表格/全部接受（2026-12-23） | `maxToolRounds` 默认 64（范围 1–256）；Markdown 增加 GFM 管道表格渲染（块级边界终止、反斜杠转义、窄宽动态内边距、消息渲染缓存）；确认卡新增 `ALLOW_ALL`「全部接受」按钮（全权限、本会话后续免确认，顶栏提示可撤销，审计记录 approval 来源）；修复确认卡多行操作警告重叠、滑条步进吸附、主界面窄宽度输入框/按钮重叠；右侧栏改为按钮轨可收起/展开；231 单测通过 |
+| 当前阶段 | M0–M2 核心 + 全能三阶段 + 实测后 play 能力补齐 + 暗色终端 UI 控件统一 + 长程任务/表格/全部接受/可收起右侧栏已实现并通过 231 个单测；标签 `v2.0.ef08419` 已推送；后续待人工复测、Monifactory 兼容性冒烟与发布状态确认 |

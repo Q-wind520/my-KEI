@@ -54,5 +54,9 @@ class MarkdownTableLayoutTest {
         for (int width : wide) {
             assertTrue(width >= 1);
         }
+
+        int[] extreme = MarkdownTableLayout.columnContentWidths(new int[100], 60);
+        assertEquals(58, extreme.length);
+        assertEquals(60 - MarkdownTableLayout.BORDER * 2, Arrays.stream(extreme).sum());
     }
 }

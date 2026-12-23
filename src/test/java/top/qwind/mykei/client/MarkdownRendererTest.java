@@ -169,5 +169,10 @@ class MarkdownRendererTest {
         MarkdownRenderer.Table trailing = assertInstanceOf(MarkdownRenderer.Table.class,
                 MarkdownRenderer.parse("| A | B \\|\n| --- | --- |").get(0));
         assertEquals("B |", cellText(trailing.headers().get(1)));
+
+        MarkdownRenderer.Table trailingEscapedBackslash = assertInstanceOf(MarkdownRenderer.Table.class,
+                MarkdownRenderer.parse("| A | B \\\\|\n| --- | --- |\n| 1 | 2 |").get(0));
+        assertEquals(2, trailingEscapedBackslash.headers().size());
+        assertEquals("B \\", cellText(trailingEscapedBackslash.headers().get(1)));
     }
 }

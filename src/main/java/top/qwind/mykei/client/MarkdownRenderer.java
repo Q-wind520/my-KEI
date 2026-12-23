@@ -265,8 +265,15 @@ public final class MarkdownRenderer {
                     }
                     i++;
                 } else {
-                    for (int k = 0; k < backslashes; k++) {
-                        current.append('\\');
+                    if (i >= text.length()) {
+                        int literal = backslashes / 2 + backslashes % 2;
+                        for (int k = 0; k < literal; k++) {
+                            current.append('\\');
+                        }
+                    } else {
+                        for (int k = 0; k < backslashes; k++) {
+                            current.append('\\');
+                        }
                     }
                 }
                 continue;

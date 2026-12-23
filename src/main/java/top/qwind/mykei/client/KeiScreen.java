@@ -116,6 +116,12 @@ public final class KeiScreen extends Screen {
     @Override
     protected void init() {
         this.controller = KeiService.controller();
+        chatCacheValid = false;
+        railHits.clear();
+        sectionHits.clear();
+        sessionRows.clear();
+        headerAllowAllX = -1;
+        headerAllowAllW = 0;
         recalculateLayout();
         int inputY = this.height - 30;
 
@@ -238,6 +244,8 @@ public final class KeiScreen extends Screen {
 
     private void toggleSidebarCollapsed() {
         sidebarCollapsed = !sidebarCollapsed;
+        railHits.clear();
+        sectionHits.clear();
         recalculateLayout();
         layoutChatControls();
     }
@@ -268,6 +276,15 @@ public final class KeiScreen extends Screen {
         int x = chatX + 10;
         int row1 = ConfirmationCardLayout.buttonRow1Y(this.height);
         int row2 = ConfirmationCardLayout.buttonRow2Y(this.height);
+        if (allowOnceButton != null) {
+            allowOnceButton.setMessage(confirmationLabel("kei.button.allow_once", "kei.button.once",
+                    half, KeiButton.Variant.PRIMARY));
+            allowSessionButton.setMessage(confirmationLabel("kei.button.allow_session", "kei.button.session",
+                    half, KeiButton.Variant.SECONDARY));
+            allowAllButton.setMessage(confirmationLabel("kei.button.allow_all", "kei.button.allow_all_short",
+                    half, KeiButton.Variant.SECONDARY));
+            denyButton.setMessage(KeiAppearance.translatable("kei.button.deny"));
+        }
         if (allowSession) {
             placeConfirmationButton(allowOnceButton, x, row1, half);
             placeConfirmationButton(allowSessionButton, x + half + gap, row1, half);
@@ -338,8 +355,6 @@ public final class KeiScreen extends Screen {
         drawText(graphics, "KEI OS", HEADER_TITLE_X, 11, accent(), true);
         String status = "● " + localizedStatus();
         int statusColor = controller != null && controller.isRunning() ? accent() : KeiTheme.textMuted();
-        int statusX = this.width - textWidth(status) - 10;
-        drawText(graphics, status, statusX, 11, statusColor, true);
         String permission = safePermission();
         String meta = I18n.get("kei.header.meta", "● " + permissionLabel(permission), safeModel());
         int metaColor = switch (permission == null ? "" : permission.toLowerCase(Locale.ROOT)) {
@@ -347,26 +362,34 @@ public final class KeiScreen extends Screen {
             case "play" -> KeiTheme.success();
             default -> KeiTheme.info();
         };
-        int metaX = Math.max(80, statusX - textWidth(meta) - 14);
-        drawText(graphics, meta, metaX, 11, metaColor, true);
+        boolean allowAllActive = controller != null && controller.isSessionAllowAll();
+        String chip = allowAllActive ? I18n.get("kei.header.allow_all_active") : "";
+        int chipW = allowAllActive ? textWidth(chip) + 10 : 0;
+        int titleEnd = HEADER_TITLE_X + textWidth("KEI OS");
+        KeiHeaderLayout.Layout header = KeiHeaderLayout.compute(this.width, titleEnd, chipW,
+                textWidth(status), textWidth(meta));
+        drawText(graphics, status, header.statusX(), 11, statusColor, true);
+        String shownMeta = meta;
+        if (header.metaBudget() <= 0) {
+            shownMeta = "";
+        } else if (textWidth(shownMeta) > header.metaBudget()) {
+            shownMeta = truncateToWidth(shownMeta, header.metaBudget());
+        }
+        if (!shownMeta.isEmpty()) {
+            drawText(graphics, shownMeta, header.metaRight() - textWidth(shownMeta), 11, metaColor, true);
+        }
         headerAllowAllX = -1;
         headerAllowAllW = 0;
-        if (controller != null && controller.isSessionAllowAll()) {
-            String chip = I18n.get("kei.header.allow_all_active");
-            int chipW = textWidth(chip) + 10;
-            int chipH = 16;
-            int chipX = HEADER_TITLE_X + textWidth("KEI OS") + 12;
-            int chipY = 7;
-            if (chipX + chipW <= metaX - 6) {
-                boolean hovered = mouseX >= chipX && mouseX <= chipX + chipW
-                        && mouseY >= chipY && mouseY <= chipY + chipH;
-                KeiButton.draw(graphics, this.font, chipX, chipY, chipW, chipH,
-                        KeiAppearance.literal(chip), KeiButton.Variant.OPTION, true, hovered, false, true, false);
-                headerAllowAllX = chipX;
-                headerAllowAllY = chipY;
-                headerAllowAllW = chipW;
-                headerAllowAllH = chipH;
-            }
+        if (allowAllActive) {
+            int chipX = header.chipX();
+            boolean hovered = mouseX >= chipX && mouseX <= chipX + chipW
+                    && mouseY >= header.chipY() && mouseY <= header.chipY() + header.chipH();
+            KeiButton.draw(graphics, this.font, chipX, header.chipY(), header.chipW(), header.chipH(),
+                    KeiAppearance.literal(chip), KeiButton.Variant.OPTION, true, hovered, false, true, false);
+            headerAllowAllX = chipX;
+            headerAllowAllY = header.chipY();
+            headerAllowAllW = header.chipW();
+            headerAllowAllH = header.chipH();
         }
 
         renderSidebar(graphics, mouseX, mouseY);
@@ -604,8 +627,10 @@ public final class KeiScreen extends Screen {
         long hash = 17;
         hash = hash * 31 + chatW;
         hash = hash * 31 + lineHeight();
+        hash = hash * 31 + Math.round(KeiAppearance.scale() * 1000);
         hash = hash * 31 + accent();
         hash = hash * 31 + KeiAppearance.fontId().hashCode();
+        hash = hash * 31 + I18n.get("kei.chat.prefix.user").hashCode();
         ChatSession current = controller == null ? null : controller.currentSession();
         hash = hash * 31 + (current == null || current.id() == null ? 0 : current.id().hashCode());
         hash = hash * 31 + messages.size();
@@ -617,21 +642,25 @@ public final class KeiScreen extends Screen {
     }
 
     private void appendTableLines(List<ChatLine> lines, MarkdownRenderer.Table table, int wrapWidth) {
-        int columns = table.headers().size();
-        if (columns <= 0) {
+        int requestedColumns = table.headers().size();
+        if (requestedColumns <= 0) {
             return;
         }
-        int[] natural = new int[columns];
-        for (int i = 0; i < columns; i++) {
+        int[] natural = new int[requestedColumns];
+        for (int i = 0; i < requestedColumns; i++) {
             natural[i] = Math.max(natural[i], cellNaturalWidth(table.headers().get(i)));
         }
         for (List<List<MarkdownRenderer.StyleSpan>> row : table.rows()) {
-            for (int i = 0; i < columns && i < row.size(); i++) {
+            for (int i = 0; i < requestedColumns && i < row.size(); i++) {
                 natural[i] = Math.max(natural[i], cellNaturalWidth(row.get(i)));
             }
         }
         int tableWidth = Math.max(60, wrapWidth);
         int[] contentWidths = MarkdownTableLayout.columnContentWidths(natural, tableWidth);
+        int columns = contentWidths.length;
+        if (columns <= 0) {
+            return;
+        }
         int padding = MarkdownTableLayout.paddingX(columns, tableWidth);
         int[] columnX = new int[columns];
         int cursor = MarkdownTableLayout.BORDER + padding;
@@ -1070,6 +1099,21 @@ public final class KeiScreen extends Screen {
         return KeiAppearance.textWidth(this.font, text);
     }
 
+    private String truncateToWidth(String text, int maxWidth) {
+        if (text == null || text.isEmpty() || textWidth(text) <= maxWidth) {
+            return text == null ? "" : text;
+        }
+        String suffix = "...";
+        if (textWidth(suffix) > maxWidth) {
+            return "";
+        }
+        String value = text;
+        while (!value.isEmpty() && textWidth(value + suffix) > maxWidth) {
+            value = value.substring(0, value.length() - 1);
+        }
+        return value + suffix;
+    }
+
     private int lineHeight() {
         return KeiAppearance.lineHeight();
     }
@@ -1197,6 +1241,8 @@ public final class KeiScreen extends Screen {
                 && mouseX >= headerAllowAllX && mouseX <= headerAllowAllX + headerAllowAllW
                 && mouseY >= headerAllowAllY && mouseY <= headerAllowAllY + headerAllowAllH) {
             controller.clearSessionApprovals();
+            headerAllowAllX = -1;
+            headerAllowAllW = 0;
             return true;
         }
         if (button == 0) {
@@ -1234,6 +1280,8 @@ public final class KeiScreen extends Screen {
         } else if (sidebarCollapsed) {
             sidebarCollapsed = false;
             setSectionExpanded(action, true);
+            railHits.clear();
+            sectionHits.clear();
             recalculateLayout();
             layoutChatControls();
         } else {
