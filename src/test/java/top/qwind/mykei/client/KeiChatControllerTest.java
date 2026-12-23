@@ -380,6 +380,39 @@ class KeiChatControllerTest {
         assertTrue(exec2.awaitTermination(2, TimeUnit.SECONDS));
     }
 
+    @Test
+    void operatorAllowAllSkipsFollowingConfirmationsInSession(@TempDir Path dir) throws Exception {
+        FakeModel model = new FakeModel()
+                .then(new ModelResponse(null, List.of(new ToolCall("c1", "op.tool", "{}"))))
+                .then(new ModelResponse(null, List.of(new ToolCall("c2", "op.tool", "{}"))))
+                .then(new ModelResponse("done", List.of()));
+        AtomicInteger executions = new AtomicInteger();
+        ExecutorService exec = preparedExecutor();
+        ToolRegistry registry = new ToolRegistry(dir.resolve("audit"),
+                (n, a, s) -> CompletableFuture.completedFuture(ConfirmationResult.DENY), 8000);
+        registry.register(playTool("op.tool", PermissionLevel.OPERATOR, true, args -> {
+            executions.incrementAndGet();
+            return ToolResult.ok(new JsonPrimitive("ok"));
+        }));
+        KeiChatController controller = new KeiChatController(model, new SessionStore(dir.resolve("chats")),
+                registry, exec, 3, () -> "sk-test", () -> PermissionLevel.OPERATOR);
+        registry.setConfirmationHandler(controller);
+
+        controller.send("do it");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (controller.pendingConfirmation() == null && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertNotNull(controller.pendingConfirmation());
+        assertFalse(controller.pendingConfirmation().allowSession());
+        controller.resolveConfirmation(ConfirmationResult.ALLOW_ALL);
+        awaitIdle(controller, exec);
+
+        assertEquals(2, executions.get());
+        assertEquals(3, model.requests.size());
+        assertFalse(controller.isRunning());
+    }
+
     private static KeiTool playTool(String name, PermissionLevel permission, boolean confirm,
                                     java.util.function.Function<JsonObject, ToolResult> fn) {
         return new KeiTool() {

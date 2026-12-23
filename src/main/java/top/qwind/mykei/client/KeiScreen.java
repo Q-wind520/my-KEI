@@ -4,8 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
@@ -33,7 +31,21 @@ public final class KeiScreen extends Screen {
     private record SessionRow(int x, int y, int w, int h, String id) {
     }
 
-    private record ChatLine(FormattedCharSequence sequence, int color) {
+    private record TableCellText(FormattedCharSequence sequence, int xOffset) {
+    }
+
+    private record TableVisualLine(int width, boolean header, boolean rowTop, boolean rowBottom,
+                                   boolean lastRow, List<TableCellText> cells) {
+    }
+
+    private record ChatLine(FormattedCharSequence sequence, int color, TableVisualLine table) {
+        ChatLine(FormattedCharSequence sequence, int color) {
+            this(sequence, color, null);
+        }
+
+        ChatLine(TableVisualLine table) {
+            this(null, 0, table);
+        }
     }
 
     private record SectionHit(int x, int y, int w, int h, int section) {
@@ -57,15 +69,16 @@ public final class KeiScreen extends Screen {
     }
 
     private KeiChatController controller;
-    private EditBox input;
-    private Button sendButton;
-    private Button stopButton;
-    private Button settingsButton;
-    private Button newButton;
-    private Button deleteButton;
-    private Button allowOnceButton;
-    private Button allowSessionButton;
-    private Button denyButton;
+    private KeiTextField input;
+    private KeiButton sendButton;
+    private KeiButton stopButton;
+    private KeiButton settingsButton;
+    private KeiButton newButton;
+    private KeiButton deleteButton;
+    private KeiButton allowOnceButton;
+    private KeiButton allowSessionButton;
+    private KeiButton allowAllButton;
+    private KeiButton denyButton;
 
     private final List<SessionRow> sessionRows = new ArrayList<>();
     private final List<SectionHit> sectionHits = new ArrayList<>();
@@ -96,7 +109,11 @@ public final class KeiScreen extends Screen {
         int inputY = this.height - 30;
         this.chatBottom = inputY - 8;
 
-        this.input = new KeiTextField(this.font, chatX + 6, inputY, Math.max(50, chatW - 96), 20,
+        int actionW = Math.min(44, Math.max(28, (chatW - 18) / 3));
+        int sendX = chatX + chatW - actionW * 2 - 2;
+        int stopX = chatX + chatW - actionW;
+        int inputW = Math.max(20, sendX - 2 - (chatX + 6));
+        this.input = new KeiTextField(this.font, chatX + 6, inputY, inputW, 20,
                 KeiAppearance.translatable("kei.input.placeholder"));
         this.input.setHint(KeiAppearance.translatable("kei.input.hint"));
         this.input.setMaxLength(2000);
@@ -105,9 +122,9 @@ public final class KeiScreen extends Screen {
         this.addRenderableWidget(this.input);
         this.setInitialFocus(this.input);
 
-        this.sendButton = this.addRenderableWidget(new KeiButton(chatX + chatW - 90, inputY, 44, 20,
+        this.sendButton = this.addRenderableWidget(new KeiButton(sendX, inputY, actionW, 20,
                 KeiAppearance.translatable("kei.button.send"), b -> submit(), KeiButton.Variant.PRIMARY));
-        this.stopButton = this.addRenderableWidget(new KeiButton(chatX + chatW - 44, inputY, 44, 20,
+        this.stopButton = this.addRenderableWidget(new KeiButton(stopX, inputY, actionW, 20,
                 KeiAppearance.translatable("kei.button.stop"), b -> KeiService.stopActive(), KeiButton.Variant.SECONDARY));
 
         this.settingsButton = this.addRenderableWidget(new KeiButton(8, this.height - 82, sidebarW - 16, 20,
@@ -123,27 +140,59 @@ public final class KeiScreen extends Screen {
             scrollOffset = 0;
         }, KeiButton.Variant.DANGER));
 
-        int cardY = inputY - 80;
-        int gap = 6;
+        int gap = 4;
         int total = Math.max(120, chatW - 20);
-        int buttonW = Math.max(36, (total - gap * 2) / 3);
+        int half = Math.max(24, (total - gap) / 2);
         int buttonX = chatX + 10;
-        int buttonY = cardY + 46;
-        Component onceLabel = KeiAppearance.translatable(buttonW < 72 ? "kei.button.once" : "kei.button.allow_once");
-        Component sessionLabel = KeiAppearance.translatable(buttonW < 72 ? "kei.button.session" : "kei.button.allow_session");
-        this.allowOnceButton = this.addRenderableWidget(new KeiButton(buttonX, buttonY, buttonW, 20,
-                onceLabel, b -> controller.resolveConfirmation(ConfirmationResult.ALLOW_ONCE),
+        int row1 = ConfirmationCardLayout.buttonRow1Y(this.height);
+        int row2 = ConfirmationCardLayout.buttonRow2Y(this.height);
+        this.allowOnceButton = this.addRenderableWidget(new KeiButton(buttonX, row1, half, 20,
+                KeiAppearance.translatable("kei.button.allow_once"),
+                b -> controller.resolveConfirmation(ConfirmationResult.ALLOW_ONCE),
                 KeiButton.Variant.PRIMARY));
-        this.allowSessionButton = this.addRenderableWidget(new KeiButton(buttonX + buttonW + gap, buttonY, buttonW, 20,
-                sessionLabel, b -> controller.resolveConfirmation(ConfirmationResult.ALLOW_SESSION),
+        this.allowSessionButton = this.addRenderableWidget(new KeiButton(buttonX, row1, half, 20,
+                KeiAppearance.translatable("kei.button.allow_session"),
+                b -> controller.resolveConfirmation(ConfirmationResult.ALLOW_SESSION),
                 KeiButton.Variant.SECONDARY));
-        this.denyButton = this.addRenderableWidget(new KeiButton(buttonX + (buttonW + gap) * 2, buttonY, buttonW, 20,
+        this.allowAllButton = this.addRenderableWidget(new KeiButton(buttonX, row2, half, 20,
+                KeiAppearance.translatable("kei.button.allow_all"),
+                b -> controller.resolveConfirmation(ConfirmationResult.ALLOW_ALL),
+                KeiButton.Variant.SECONDARY));
+        this.denyButton = this.addRenderableWidget(new KeiButton(buttonX, row2, half, 20,
                 KeiAppearance.translatable("kei.button.deny"),
                 b -> controller.resolveConfirmation(ConfirmationResult.DENY),
                 KeiButton.Variant.GHOST));
-        this.allowOnceButton.visible = false;
-        this.allowSessionButton.visible = false;
-        this.denyButton.visible = false;
+        layoutConfirmationButtons(true);
+        allowOnceButton.visible = false;
+        allowSessionButton.visible = false;
+        allowAllButton.visible = false;
+        denyButton.visible = false;
+    }
+
+    private void layoutConfirmationButtons(boolean allowSession) {
+        int gap = 4;
+        int total = Math.max(120, chatW - 20);
+        int half = Math.max(24, (total - gap) / 2);
+        int x = chatX + 10;
+        int row1 = ConfirmationCardLayout.buttonRow1Y(this.height);
+        int row2 = ConfirmationCardLayout.buttonRow2Y(this.height);
+        if (allowSession) {
+            placeConfirmationButton(allowOnceButton, x, row1, half);
+            placeConfirmationButton(allowSessionButton, x + half + gap, row1, half);
+            placeConfirmationButton(allowAllButton, x, row2, half);
+            placeConfirmationButton(denyButton, x + half + gap, row2, half);
+        } else {
+            placeConfirmationButton(allowOnceButton, x, row1, half);
+            placeConfirmationButton(allowAllButton, x + half + gap, row1, half);
+            placeConfirmationButton(denyButton, x, row2, total);
+        }
+    }
+
+    private static void placeConfirmationButton(KeiButton button, int x, int y, int width) {
+        button.setX(x);
+        button.setY(y);
+        button.setWidth(width);
+        button.setHeight(ConfirmationCardLayout.BUTTON_H);
     }
 
     @Override
@@ -161,10 +210,17 @@ public final class KeiScreen extends Screen {
         }
         KeiChatController.ConfirmationPrompt confirmation = controller.pendingConfirmation();
         boolean pending = confirmation != null;
+        if (pending) {
+            layoutConfirmationButtons(confirmation.allowSession());
+        }
         allowOnceButton.visible = pending;
+        allowOnceButton.active = pending;
         allowSessionButton.visible = pending && confirmation.allowSession();
         allowSessionButton.active = pending && confirmation.allowSession();
+        allowAllButton.visible = pending;
+        allowAllButton.active = pending;
         denyButton.visible = pending;
+        denyButton.active = pending;
     }
 
     @Override
@@ -307,12 +363,29 @@ public final class KeiScreen extends Screen {
                     lines.add(new ChatLine(sequence, color));
                 }
             } else {
-                List<MarkdownRenderer.Line> mdLines = MarkdownRenderer.parse(content);
-                if (mdLines.isEmpty()) {
-                    mdLines = List.of(MarkdownRenderer.Line.blankLine());
+                List<MarkdownRenderer.Block> mdBlocks = MarkdownRenderer.parse(content);
+                if (mdBlocks.isEmpty()) {
+                    mdBlocks = List.of(MarkdownRenderer.Line.blankLine());
                 }
                 boolean firstLine = true;
-                for (MarkdownRenderer.Line mdLine : mdLines) {
+                for (int blockIndex = 0; blockIndex < mdBlocks.size(); blockIndex++) {
+                    MarkdownRenderer.Block block = mdBlocks.get(blockIndex);
+                    if (block instanceof MarkdownRenderer.Table table) {
+                        if (firstLine) {
+                            for (FormattedCharSequence sequence : KeiAppearance.split(this.font, prefix, wrapWidth)) {
+                                lines.add(new ChatLine(sequence, color));
+                            }
+                            firstLine = false;
+                        }
+                        appendTableLines(lines, table, wrapWidth);
+                        if (blockIndex < mdBlocks.size() - 1
+                                && !(mdBlocks.get(blockIndex + 1) instanceof MarkdownRenderer.Line nextLine
+                                && nextLine.blank())) {
+                            lines.add(new ChatLine(null, color));
+                        }
+                        continue;
+                    }
+                    MarkdownRenderer.Line mdLine = (MarkdownRenderer.Line) block;
                     if (mdLine.blank()) {
                         lines.add(new ChatLine(null, color));
                         continue;
@@ -378,7 +451,9 @@ public final class KeiScreen extends Screen {
         int y = chatY + 2;
         for (int i = start; i < end; i++) {
             ChatLine line = lines.get(i);
-            if (line.sequence() != null) {
+            if (line.table() != null) {
+                drawTableLine(graphics, line.table(), chatX + 4, y);
+            } else if (line.sequence() != null) {
                 KeiAppearance.drawSequence(graphics, this.font, line.sequence(), chatX + 4, y, line.color());
             }
             y += lineHeight();
@@ -390,6 +465,139 @@ public final class KeiScreen extends Screen {
             int barH = Math.max(12, trackH * visible / Math.max(1, lines.size()));
             int barY = trackTop + (int) ((long) (trackH - barH) * (maxScroll - scrollOffset) / Math.max(1, maxScroll));
             graphics.fill(chatX + chatW - 4, barY, chatX + chatW - 1, barY + barH, accent());
+        }
+    }
+
+    private void appendTableLines(List<ChatLine> lines, MarkdownRenderer.Table table, int wrapWidth) {
+        int columns = table.headers().size();
+        if (columns <= 0) {
+            return;
+        }
+        int[] natural = new int[columns];
+        for (int i = 0; i < columns; i++) {
+            natural[i] = Math.max(natural[i], cellNaturalWidth(table.headers().get(i)));
+        }
+        for (List<List<MarkdownRenderer.StyleSpan>> row : table.rows()) {
+            for (int i = 0; i < columns && i < row.size(); i++) {
+                natural[i] = Math.max(natural[i], cellNaturalWidth(row.get(i)));
+            }
+        }
+        int tableWidth = Math.max(60, wrapWidth);
+        int[] contentWidths = MarkdownTableLayout.columnContentWidths(natural, tableWidth);
+        int[] columnX = new int[columns];
+        int cursor = MarkdownTableLayout.BORDER + MarkdownTableLayout.CELL_PADDING_X;
+        for (int i = 0; i < columns; i++) {
+            columnX[i] = cursor;
+            cursor += contentWidths[i] + MarkdownTableLayout.CELL_PADDING_X * 2;
+        }
+        int totalRows = 1 + table.rows().size();
+        appendTableRow(lines, table.headers(), table.alignments(), contentWidths, columnX,
+                tableWidth, true, totalRows == 1);
+        int rowIndex = 1;
+        for (List<List<MarkdownRenderer.StyleSpan>> row : table.rows()) {
+            appendTableRow(lines, row, table.alignments(), contentWidths, columnX,
+                    tableWidth, false, rowIndex == totalRows - 1);
+            rowIndex++;
+        }
+    }
+
+    private int cellNaturalWidth(List<MarkdownRenderer.StyleSpan> spans) {
+        StringBuilder plain = new StringBuilder();
+        if (spans != null) {
+            for (MarkdownRenderer.StyleSpan span : spans) {
+                plain.append(span.text());
+            }
+        }
+        return Math.max(1, KeiAppearance.textWidth(this.font, plain.toString()));
+    }
+
+    private void appendTableRow(List<ChatLine> lines, List<List<MarkdownRenderer.StyleSpan>> cells,
+                                List<MarkdownRenderer.Alignment> alignments, int[] contentWidths,
+                                int[] columnX, int tableWidth, boolean header, boolean lastRow) {
+        int columns = contentWidths.length;
+        List<List<FormattedCharSequence>> cellLines = new ArrayList<>();
+        int rowHeight = 1;
+        for (int i = 0; i < columns; i++) {
+            List<MarkdownRenderer.StyleSpan> spans = i < cells.size() ? cells.get(i) : List.of();
+            MutableComponent component = buildCellComponent(spans, header);
+            List<FormattedCharSequence> split = KeiAppearance.split(this.font, component,
+                    Math.max(1, contentWidths[i]));
+            cellLines.add(split);
+            rowHeight = Math.max(rowHeight, split.size());
+        }
+        for (int visual = 0; visual < rowHeight; visual++) {
+            List<TableCellText> lineCells = new ArrayList<>();
+            for (int i = 0; i < columns; i++) {
+                List<FormattedCharSequence> split = cellLines.get(i);
+                if (visual >= split.size()) {
+                    continue;
+                }
+                FormattedCharSequence sequence = split.get(visual);
+                int sequenceWidth = (int) Math.round(this.font.width(sequence) * KeiAppearance.scale());
+                MarkdownRenderer.Alignment alignment = i < alignments.size()
+                        ? alignments.get(i) : MarkdownRenderer.Alignment.LEFT;
+                int offset = 0;
+                if (alignment == MarkdownRenderer.Alignment.CENTER) {
+                    offset = Math.max(0, (contentWidths[i] - sequenceWidth) / 2);
+                } else if (alignment == MarkdownRenderer.Alignment.RIGHT) {
+                    offset = Math.max(0, contentWidths[i] - sequenceWidth);
+                }
+                lineCells.add(new TableCellText(sequence, columnX[i] + offset));
+            }
+            lines.add(new ChatLine(new TableVisualLine(tableWidth, header, visual == 0,
+                    visual == rowHeight - 1, lastRow, List.copyOf(lineCells))));
+        }
+    }
+
+    private MutableComponent buildCellComponent(List<MarkdownRenderer.StyleSpan> spans, boolean header) {
+        MutableComponent rendered = Component.empty();
+        if (spans == null) {
+            return rendered;
+        }
+        for (MarkdownRenderer.StyleSpan span : spans) {
+            Style style = KeiAppearance.style();
+            if (header || span.bold()) {
+                style = style.withBold(true);
+            }
+            if (span.italic()) {
+                style = style.withItalic(true);
+            }
+            if (span.underline()) {
+                style = style.withUnderlined(true);
+            }
+            if (span.strike()) {
+                style = style.withStrikethrough(true);
+            }
+            if (span.code()) {
+                style = style.withColor(TextColor.fromRgb(MarkdownRenderer.COLOR_CODE));
+            } else if (span.color() != -1) {
+                style = style.withColor(TextColor.fromRgb(span.color()));
+            }
+            rendered.append(Component.literal(span.text()).withStyle(style));
+        }
+        return rendered;
+    }
+
+    private void drawTableLine(GuiGraphics graphics, TableVisualLine line, int x, int y) {
+        int height = lineHeight();
+        int width = line.width();
+        int border = KeiTheme.border();
+        graphics.fill(x, y, x + width, y + height, line.header() ? KeiTheme.surface() : KeiTheme.card());
+        graphics.fill(x, y, x + 1, y + height, border);
+        graphics.fill(x + width - 1, y, x + width, y + height, border);
+        if (line.header() && line.rowTop()) {
+            graphics.fill(x, y, x + width, y + 1, border);
+        }
+        if (line.rowBottom()) {
+            graphics.fill(x, y + height - 1, x + width, y + height,
+                    line.header() ? accent() : border);
+        }
+        int textY = y + Math.max(1, (height - 9) / 2);
+        int textColor = line.header() ? brightAccent() : KeiTheme.text();
+        for (TableCellText cell : line.cells()) {
+            if (cell.sequence() != null) {
+                KeiAppearance.drawSequence(graphics, this.font, cell.sequence(), x + cell.xOffset(), textY, textColor);
+            }
         }
     }
 
@@ -717,17 +925,15 @@ public final class KeiScreen extends Screen {
     }
 
     private record ConfirmationCard(int cardY, int cardH, List<String> lines, int lineHeight,
-                                    boolean operatorAction, int maxSummaryWidth) {
+                                    int summaryTop, boolean operatorAction, int maxSummaryWidth, int warningY) {
     }
 
     private ConfirmationCard confirmationCardLayout(KeiChatController.ConfirmationPrompt pending) {
-        int bottom = this.height - 30 - 8;
         boolean operatorAction = !pending.allowSession();
         int maxSummaryWidth = Math.max(40, chatW - 24);
         String summary = pending.summary() == null ? "" : pending.summary();
         int lh = lineHeight();
-        int warningReserve = operatorAction ? lh + 4 : 4;
-        int maxLines = Math.max(1, (bottom - 44 - 30 - warningReserve - 26) / Math.max(1, lh));
+        int maxLines = ConfirmationCardLayout.maxSummaryLines(this.height, chatY, lh, operatorAction);
         List<String> lines = new ArrayList<>();
         if (summary.isEmpty()) {
             lines.add("");
@@ -743,10 +949,11 @@ public final class KeiScreen extends Screen {
             lines = new ArrayList<>(lines.subList(0, shown));
             lines.set(shown - 1, last + "...");
         }
-        int extra = Math.max(0, (lines.size() - 1) * lh);
-        int cardH = 72 + extra;
-        int cardY = bottom - cardH;
-        return new ConfirmationCard(cardY, cardH, lines, lh, operatorAction, maxSummaryWidth);
+        int cardH = ConfirmationCardLayout.cardHeight(lines.size(), lh, operatorAction);
+        int cardY = ConfirmationCardLayout.cardY(this.height, lines.size(), lh, operatorAction);
+        int summaryTop = ConfirmationCardLayout.summaryTop(cardY, lh);
+        int warningY = operatorAction ? ConfirmationCardLayout.warningY(this.height, lh) : -1;
+        return new ConfirmationCard(cardY, cardH, lines, lh, summaryTop, operatorAction, maxSummaryWidth, warningY);
     }
 
     private void renderConfirmation(GuiGraphics graphics) {
@@ -772,8 +979,9 @@ public final class KeiScreen extends Screen {
         graphics.fill(chatX, cardY, chatX + 1, cardY + cardH, cardBorder);
         graphics.fill(chatX + chatW - 1, cardY, chatX + chatW, cardY + cardH, cardBorder);
         String title = I18n.get("kei.confirm.title", pending.toolName());
-        drawText(graphics, title, chatX + 10, cardY + 8, operatorAction ? KeiTheme.danger() : brightAccent(), true);
-        int y = cardY + 20;
+        drawText(graphics, title, chatX + 10, ConfirmationCardLayout.titleY(cardY),
+                operatorAction ? KeiTheme.danger() : brightAccent(), true);
+        int y = layout.summaryTop();
         for (String line : lines) {
             drawText(graphics, line, chatX + 10, y, KeiTheme.text(), true);
             y += lh;
@@ -786,7 +994,7 @@ public final class KeiScreen extends Screen {
                 }
                 warning = warning + "...";
             }
-            drawText(graphics, warning, chatX + 10, cardY + cardH - 40, KeiTheme.danger(), true);
+            drawText(graphics, warning, chatX + 10, layout.warningY(), KeiTheme.danger(), true);
         }
     }
 

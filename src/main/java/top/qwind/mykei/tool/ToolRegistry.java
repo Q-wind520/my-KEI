@@ -33,6 +33,7 @@ public final class ToolRegistry {
     private volatile ActionGate actionGate = ActionGate.noop();
     private final Map<String, KeiTool> tools = new LinkedHashMap<>();
     private final Set<String> sessionApproved = new HashSet<>();
+    private volatile boolean sessionAllowAll;
 
     public ToolRegistry(Path auditDir, ConfirmationHandler confirmation, int maxResultChars, String... secrets) {
         this(auditDir, confirmation, maxResultChars, () -> true, secrets);
@@ -84,6 +85,7 @@ public final class ToolRegistry {
 
     public void clearSessionApprovals() {
         sessionApproved.clear();
+        sessionAllowAll = false;
     }
 
     public ToolResult execute(String name, JsonObject args, PermissionLevel permission) {
@@ -130,7 +132,9 @@ public final class ToolRegistry {
                     boolean allowSession = !(mode == ConfirmationMode.MUTATING && operatorTool);
                     decision = askConfirmation(tool, safeArgs, preview, allowSession);
                     confirmed = decision != ConfirmationResult.DENY;
-                    if (decision == ConfirmationResult.ALLOW_SESSION && allowSession) {
+                    if (decision == ConfirmationResult.ALLOW_ALL) {
+                        sessionAllowAll = true;
+                    } else if (decision == ConfirmationResult.ALLOW_SESSION && allowSession) {
                         sessionApproved.add(tool.name());
                     }
                 }
@@ -178,6 +182,9 @@ public final class ToolRegistry {
 
     private boolean needsConfirmation(ConfirmationMode mode, boolean operatorTool, String toolName) {
         if (mode == ConfirmationMode.NONE) {
+            return false;
+        }
+        if (sessionAllowAll) {
             return false;
         }
         if (mode == ConfirmationMode.ALWAYS) {

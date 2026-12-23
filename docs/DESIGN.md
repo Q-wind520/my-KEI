@@ -91,7 +91,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
 
 - 客户端 Screen 覆盖层，名称 `KEI OS`；`/kei` 注册为客户端命令，`Shift+F8` 注册为 Forge `KeyMapping` 默认绑定（`KeyConflictContext.IN_GAME` + `KeyModifier.SHIFT` + F8）；两种方式都直接打开界面，不发送到服务端。
 - 界面 i18n：所有 UI 文案、状态与按键名称通过 `assets/mykei/lang/en_us.json` / `zh_cn.json` 跟随 Minecraft 客户端语言切换（品牌名 `KEI OS` 及模型名除外）。
-- 主题与布局（暗色终端方向，2026-12-23）：`KeiTheme` 统一颜色与不透明度 token（深梅子底 `#100D12`/`#140E13`/`#1B1318` + 粉色强调色 `#FDA1A0`）；主界面、设置页、确认覆盖层与 HUD 共用 token；按钮/输入框/选项卡/开关/滑条全部为自绘控件（`KeiButton`/`KeiTextField`/`KeiSwitch`/`KeiSlider`，直角扁平、1px 边框、统一 hover/active/selected/disabled/focus 状态），不再使用原版按钮/输入框纹理。聊天消息支持 Markdown 渲染（标题、粗体、斜体、删除线、行内代码、链接、无序/有序列表、引用、代码块、分隔线；不渲染 `**` 等原始符号）。除左侧会话栏与中间聊天区外，右侧边栏为三张可独立点击展开/收起的卡片（折叠状态跨界面重开保留）：字段标签使用次要色，数值默认正文色，仅生命/FPS/TPS/CPU/内存等状态值使用语义色，并对 KV 命中率显示彩色进度条：
+- 主题与布局（暗色终端方向，2026-12-23）：`KeiTheme` 统一颜色与不透明度 token（深梅子底 `#100D12`/`#140E13`/`#1B1318` + 粉色强调色 `#FDA1A0`）；主界面、设置页、确认覆盖层与 HUD 共用 token；按钮/输入框/选项卡/开关/滑条全部为自绘控件（`KeiButton`/`KeiTextField`/`KeiSwitch`/`KeiSlider`，直角扁平、1px 边框、统一 hover/active/selected/disabled/focus 状态），不再使用原版按钮/输入框纹理。聊天消息支持 Markdown 渲染（标题、粗体、斜体、删除线、行内代码、链接、无序/有序列表、引用、代码块、分隔线，以及 GFM 管道表格（`MarkdownRenderer.Table` + `MarkdownTableLayout` 列宽分配/单元格换行/对齐/边框表头）；不渲染 `**` 等原始符号）。除左侧会话栏与中间聊天区外，右侧边栏为三张可独立点击展开/收起的卡片（折叠状态跨界面重开保留）：字段标签使用次要色，数值默认正文色，仅生命/FPS/TPS/CPU/内存等状态值使用语义色，并对 KV 命中率显示彩色进度条：
   - 状态栏：上下文长度（估算 tokens/消息数/字符数）、KV 缓存命中率、轮次统计（平均 token 速率、平均用时、平均 TTFT、已测轮数）、上下文来源（对话/工具/系统提示计数）；
   - 玩家实时状态：生命/吸收/护甲/饱食、背包格数与物品数/手持物品、位置/维度/朝向/偏航俯仰；
   - 游戏资源占用：FPS、TPS、在线人数、CPU 型号/核心数/负载、GPU 型号、系统内存与 Java 堆占用。
@@ -101,7 +101,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
   - 会话管理：新建、切换、删除会话；显示会话列表与当前会话标题；对话持久化到 `mykei/chats/`（会话重命名尚未实现）
   - 状态栏/顶栏：模型、权限等级、当前会话状态（如思考中/确认中/停止）；侧栏显示 token、轮次与玩家/系统资源统计
   - 设置页（已实现，`KeiSettingsScreen`，侧栏“设置”按钮进入）：API（DeepSeek 预设只需填 Key；OpenAI 兼容格式填写 URL/Key/模型，保存后立即生效无需重启）、权限（observe/play/operator 三档，operator 警告，写操作确认开关；保存后立即生效）、主题颜色（8 个预设色 + `#RRGGBB` 自定义色）、界面不透明度滑条（`uiOpacity` 40–100%，仅缩放表面填充 alpha，文字/边框/accent 保持不透明）、字体尺寸（85/100/115/130%）、自定义字体（默认 Minecraft / 模组内置 Droid Sans Fallback 中文平滑字体；也可继续用资源包覆盖全局默认字体）、关于与赞助（Ko-fi `ko-fi.com/qwqwind520` 与 GitHub 链接）；标签页/单选/开关使用自绘 TAB/OPTION/`KeiSwitch` 控件，不再使用 `●/○` 文字前缀；设置页内容区由 `KeiSettingsLayout` 计算，小窗口下支持滚轮滚动，底部返回按钮与状态提示固定不重叠
-  - 权限确认卡片：工具名、参数 diff、允许一次/本次会话允许/拒绝（operator 级工具不显示“本次会话允许”）
+  - 权限确认卡片：工具名、参数 diff、允许一次/本次会话允许/全部接受/拒绝（两行网格布局；“全部接受”对所有权限级别显示，operator 级工具不显示“本次会话允许”）
   - 停止：`/kei stop` 命令、UI 停止按钮；动作进行中按 `Esc`/关闭 KEI OS 或真实键鼠输入可取消（独立紧急停止快捷键尚未实现）
 - **Agent 看不到自己的 UI**：
   - 工具 `gui.screen` 遇到 `KeiScreen` 时返回“不可读取自身 UI”；
@@ -116,7 +116,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
 - 循环：用户消息 → LLM（带 tools schema）→ 执行 tool calls（可能需要权限确认）→ 回传 tool results → 直到最终回答或达到预算上限。
 - 预算与保护：最大工具轮数、单次/会话 token 估算、工具结果截断、超时、取消令牌（`/kei stop`、UI 停止、接管被打断）。
 - 上下文策略：system prompt + 最近对话 + 必要摘要 + 按需工具结果；**不**一次性注入全部物品/任务/日志。
-- 配置：`config/mykei-client.toml`（`apiProvider`、`apiUrl`、`apiKey`、`model`、`defaultPermission`、`confirmWrites`、`maxToolRounds=32`、`requestTimeoutSeconds`、`maxToolResultChars`、`webSearchUrl`、`webSearchMaxResults`、`themeColor`、`fontId`、`fontSize`、`uiOpacity`）；API Key 明文但仅存本地，日志/工具输出/错误信息统一脱敏。
+- 配置：`config/mykei-client.toml`（`apiProvider`、`apiUrl`、`apiKey`、`model`、`defaultPermission`、`confirmWrites`、`maxToolRounds=64`（范围 1–256）、`requestTimeoutSeconds`、`maxToolResultChars`、`webSearchUrl`、`webSearchMaxResults`、`themeColor`、`fontId`、`fontSize`、`uiOpacity`）；API Key 明文但仅存本地，日志/工具输出/错误信息统一脱敏。
 - 会话与对话存储（append-only）：支持多个会话（新建/切换/删除；重命名后续实现）；每个会话为 `mykei/chats/<id>.jsonl`，首行是 session 头，之后每条消息作为独立事件追加到文件末尾，**已写入的前缀永不改写**；删除会话只由用户显式操作。切换会话时按 append-only 顺序重放全部 user/assistant 历史构建模型上下文，不截断、不丢旧消息；不进入 git。
 
 ### 5.3 Tool Registry
@@ -201,7 +201,7 @@ requiresConfirmation / alwaysConfirm / mutating, preview(args), execute(args, ct
 | `operator` | play + Minecraft 命令、设置/配置写入与回滚（脚本写入/运行为 M5 规划，尚未实现） |
 
 - 默认值（已确认）：首次启动 `observe`，玩家在 `/kei` 设置中切到 `play`；`operator` 需要显式开启并警告。
-- 确认策略：PLAY 写操作默认逐次确认并可选择“本次会话允许”（即使当前权限为 `operator` 也按此规则）；OPERATOR 级工具（`command.run`、`config.write`、`settings.set`、`settings.rollback`）每次单独确认、禁止会话允许。`confirmWrites=false` 只跳过 PLAY 写操作确认；`web.search` 作为 ALWAYS 确认工具始终需要确认。
+- 确认策略：PLAY 写操作默认逐次确认并可选择“本次会话允许”（即使当前权限为 `operator` 也按此规则）；OPERATOR 级工具（`command.run`、`config.write`、`settings.set`、`settings.rollback`）每次单独确认、禁止会话允许。`confirmWrites=false` 只跳过 PLAY 写操作确认；`web.search` 作为 ALWAYS 确认工具默认始终需要确认。新增 `ALLOW_ALL`（「全部接受」）：在所有权限级别的确认卡可用，点击后本会话后续所有确认（含 operator 与 ALWAYS 工具）直接跳过，无需二次确认；`clearSessionApprovals()`（新建/切换/删除会话）会清除该状态。
 - 网络搜索没有独立开关；虽为只读外部访问，仍须玩家显式允许（一次/本次会话）后才可发起。
 - 审计日志：`mykei/audit/YYYY-MM-DD.jsonl`，记录工具、参数摘要、权限、确认结果、耗时、错误。
 - 停止/取消：`/kei stop`、UI 停止按钮、动作进行中 `Esc`/关闭 KEI OS、玩家真实键鼠输入；独立紧急停止快捷键尚未实现。
@@ -213,7 +213,7 @@ requiresConfirmation / alwaysConfirm / mutating, preview(args), execute(args, ct
 
 ### 5.8.1 全能底座（Plan 1 已实现，2026-12-22）
 
-- 权限与确认：`KeiChatController` 按当前权限（`KeiConfig.permissionLevel()`）逐次工具调用解析；`ToolRegistry` 支持 NONE/MUTATING/ALWAYS 确认策略——`web.search` 保持强制确认且不受 `confirmWrites=false` 影响；operator 工具每次确认、不可“本次会话允许”；确认卡片显示脱敏 preview/operator 警告并隐藏会话按钮；审计记录脱敏后的实际 `preview`。
+- 权限与确认：`KeiChatController` 按当前权限（`KeiConfig.permissionLevel()`）逐次工具调用解析；`ToolRegistry` 支持 NONE/MUTATING/ALWAYS 确认策略——`web.search` 默认强制确认且不受 `confirmWrites=false` 影响；operator 工具每次确认、不可“本次会话允许”；确认卡片显示脱敏 preview/operator 警告并隐藏会话按钮；所有权限确认卡均显示「全部接受」（`ALLOW_ALL`），确认后本会话后续确认全部跳过；审计记录脱敏后的实际 `preview`。
 - 写操作门禁与取消：`ActionController`/`ActionGate`/`ToolContext` 贯穿 `ToolRegistry`；写工具执行前要求 KEI OS 可见（关闭时自动重开），HUD 顶部显示执行中动作与停止提示；`/kei stop` 客户端命令、UI Stop、Esc/关闭 KEI OS（动作进行中）与 KEI OS 外真实输入可取消动作；读请求仍可后台完成。
 - 命令：`command.run`（OPERATOR，逐次确认）仅在私人单人环境（integrated server 存在且在线玩家数 == 1、未暂停）执行；以玩家身份 `withPermission(4)` 调用 `Commands.performPrefixedCommand`，捕获输出与退出码；多人/LAN 有其他玩家时拒绝。
 - 设置与配置：`settings.get` 返回原版字段 + 完整 `options`/`catalog`（`MinecraftOptionsAccess` 覆盖主要 Options 与全部 keyMappings/音量/语言等，`options.txt` 备份与自动回滚）；`settings.set`、`settings.rollback`；`config.list`（已加载 Forge ModConfig 值，敏感键显示 `***`）、`config.write`（`mode=forge` 经 `ForgeConfigSpec.ConfigValue` + `ModConfig.save()`；`mode=raw` 仅 `config/` 下普通文件，拒绝 `mykei-client.toml`/`.tmp`/越界/符号链接/含敏感值/无效 JSON·TOML，备份 + diff + 原子写，重启提示）；备份位于 `mykei/backups/<id>/manifest.json`，保留最近 50 份；`mykei-client.toml` 不可由工具写入。
@@ -232,7 +232,7 @@ requiresConfirmation / alwaysConfirm / mutating, preview(args), execute(args, ct
 
 ### 5.8.3 回退层（Plan 3 已实现，2026-12-22）
 
-- **确认覆盖层**：`ConfirmationOverlayLayout`（纯 Java 布局）+ `KeiConfirmationOverlay` + `KeiClientEvents` 的 `ScreenEvent` 订阅：当 `pendingConfirmation` 存在且当前为非 `KeiScreen` Screen（如回退中的箱子/合成台）时，覆盖层绘制在全屏遮罩与居中卡片之上（标题/摘要/operator 警告与按钮；PLAY 工具显示“允许一次/本次会话允许/拒绝”，OPERATOR 级工具仅显示“允许一次/拒绝”）；`MouseButtonPressed/Released.Pre`、`KeyPressed/Released.Pre`、`CharacterTyped.Pre`、`MouseScrolled.Pre` 全部取消，阻止底层界面收到输入（并记录被覆盖层消费的鼠标按下，直到对应释放事件也被吞掉，避免确认解除后 release 泄漏回底层界面）；Esc 等价于拒绝；无 Screen 时自动打开 KEI OS；目标 Screen 不替换、不关闭。
+- **确认覆盖层**：`ConfirmationOverlayLayout`（纯 Java 布局）+ `KeiConfirmationOverlay` + `KeiClientEvents` 的 `ScreenEvent` 订阅：当 `pendingConfirmation` 存在且当前为非 `KeiScreen` Screen（如回退中的箱子/合成台）时，覆盖层绘制在全屏遮罩与居中卡片之上（标题/摘要/operator 警告与两行网格按钮；PLAY 工具显示“允许一次/本次会话允许/全部接受/拒绝”，OPERATOR 级工具显示“允许一次/全部接受/拒绝”）；`MouseButtonPressed/Released.Pre`、`KeyPressed/Released.Pre`、`CharacterTyped.Pre`、`MouseScrolled.Pre` 全部取消，阻止底层界面收到输入（并记录被覆盖层消费的鼠标按下，直到对应释放事件也被吞掉，避免确认解除后 release 泄漏回底层界面）；Esc 等价于拒绝；无 Screen 时自动打开 KEI OS；目标 Screen 不替换、不关闭。
 - **结构化读屏**：`ScreenSnapshot`（上限 120 槽位/120 控件/总 JSON 4000 字符，超长消息截断、超限裁剪并标 `truncated`）；`ScreenInspector` 在 `gui.screen` 中返回非 KEI Screen 的 class/title/kind、容器槽位（slot/x/y/container/active/item）与 AbstractWidget 控件（type/x/y/width/height/message/active/visible，不读取输入框文本）；`KeiScreen`/`KeiSettingsScreen` 仍返回 `readable=false, reason=own_ui`。
 - **界面截图**：`screen.screenshot` 新增 `include_screen`（默认 false）：为 true 时要求当前打开非 KEI Screen，`ScreenCaptureService` 在 `ScreenEvent.Render.Post`（先于确认覆盖层绘制）捕获主帧缓冲并缩放最大边 1280 保存；KEI OS 自身页面与无 Screen 时明确拒绝；默认截图仍排除所有 Screen。
 - **模拟键鼠**：`InputSimulator` + `InputActions`/`InputSimulationState`/`KeyNames`；`input.mouse_move`、`input.click`、`input.key`、`input.scroll`、`input.text`（PLAY 级写工具，按 `confirmWrites` 确认并支持本次会话允许）。仅操作非 KEI Screen（否则拒绝）；容器界面点击直接经 `MultiPlayerGameMode.handleInventoryMouseClick` 走原版客户端预测+发包（支持拿起/放下/交换等槽位操作），普通界面调用 Screen 输入处理；`input.click` 的按下/释放跨相邻客户端 tick 并在 `KeiClientEvents` 处理 pending release；合成按下状态记录，取消/异常/回合结束/停止释放（`releaseAll`）。
@@ -302,7 +302,7 @@ Java 包名已确认为 `top.qwind.mykei`；当前没有 `script/` 与 `integrat
 | 项目名 / 模组 ID / 指令 | `my-KEI` / `mykei` / `/kei` |
 | Java 包名 | `top.qwind.mykei` |
 | 许可证 | GPL-3.0（GPLv3，仓库提供 `LICENSE` 全文） |
-| 默认权限与写确认 | `observe`；PLAY 写操作逐次确认（可本次会话允许）；OPERATOR 级工具每次单独确认 |
+| 默认权限与写确认 | `observe`；PLAY 写操作逐次确认（可本次会话允许）；OPERATOR 级工具默认每次单独确认；所有权限确认卡提供「全部接受」（`ALLOW_ALL`，本会话后续确认全部跳过，无需二次确认） |
 | UI 名称 / 呼出方式 | `KEI OS`；`/kei` 客户端命令或 `Shift+F8` |
 | 产品特性（README） | 全知（含用户允许时的网络搜索，核心已实现）、全能（实现中，核心已实现；脚本沙箱/完整合成等未做）、角色扮演/角色卡（待实现） |
 | 形态 | 游戏内自带 UI（玩家侧；agent 看不到该 UI） |
@@ -317,4 +317,5 @@ Java 包名已确认为 `top.qwind.mykei`；当前没有 `script/` 与 `integrat
 | 实测补齐（2026-12-22） | 修正确认策略（play 工具在 operator 下也可会话允许；operator 工具仍逐次确认）、`maxToolRounds` 默认 32、`command.run` 批量命令、`player.move_to/look_at/rotate`、`block.use_many`、`container.take_all/put_all`；210 单测通过 |
 | 测试精简（2026-12-23） | 删除 7 个低价值/重复用例（元数据与 schema、默认值、纯格式化/字符串辅助、与现有测试重复的集成/兼容覆盖），将最大命令长度边界并入 `CommandRunToolTest`；210 单测通过 |
 | 外观改造（2026-12-23） | 原创 SVG 光环图标接入模组列表/README/KEI OS 顶栏；`KeiTheme` token + 自绘控件层（按钮/输入框/选项卡/开关/滑条）替换原版控件，新增 `uiOpacity`（40–100，默认 100）设置；216 单测通过 |
-| 当前阶段 | M0–M2 核心 + 全能三阶段 + 实测后 play 能力补齐（移动/视角/批量操作/确认策略）+ 暗色终端 UI 控件统一已实现并通过 216 个单测；标签 `v2.0.ef08419` 已推送；后续待人工复测新工具与新 UI、Monifactory 兼容性冒烟与发布状态确认 |
+| 长程任务与表格/全部接受（2026-12-23） | `maxToolRounds` 默认 64（范围 1–256）；Markdown 增加 GFM 管道表格渲染；确认卡新增 `ALLOW_ALL`「全部接受」按钮（全权限、本会话后续免确认）；修复确认卡多行操作警告重叠、滑条步进吸附、主界面窄宽度输入框/按钮重叠；224 单测通过 |
+| 当前阶段 | M0–M2 核心 + 全能三阶段 + 实测后 play 能力补齐 + 暗色终端 UI 控件统一 + 长程任务/表格/全部接受已实现并通过 224 个单测；标签 `v2.0.ef08419` 已推送；后续待人工复测、Monifactory 兼容性冒烟与发布状态确认 |

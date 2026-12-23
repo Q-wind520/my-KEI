@@ -94,6 +94,8 @@ public final class KeiConfirmationOverlay {
             drawButton(graphics, minecraft, layout.allowSession(), I18n.get("kei.button.allow_session"),
                     mouseX, mouseY, KeiButton.Variant.SECONDARY);
         }
+        drawButton(graphics, minecraft, layout.allowAll(), I18n.get("kei.button.allow_all"),
+                mouseX, mouseY, KeiButton.Variant.SECONDARY);
         drawButton(graphics, minecraft, layout.deny(), I18n.get("kei.button.deny"),
                 mouseX, mouseY, KeiButton.Variant.GHOST);
     }
@@ -145,6 +147,8 @@ public final class KeiConfirmationOverlay {
             controller.resolveConfirmation(ConfirmationResult.ALLOW_ONCE);
         } else if (layout.showAllowSession() && layout.allowSession().contains(mx, my)) {
             controller.resolveConfirmation(ConfirmationResult.ALLOW_SESSION);
+        } else if (layout.allowAll().contains(mx, my)) {
+            controller.resolveConfirmation(ConfirmationResult.ALLOW_ALL);
         } else if (layout.deny().contains(mx, my)) {
             controller.resolveConfirmation(ConfirmationResult.DENY);
         }

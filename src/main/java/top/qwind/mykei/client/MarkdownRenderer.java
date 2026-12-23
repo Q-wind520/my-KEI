@@ -6,7 +6,8 @@ import java.util.List;
 /**
  * Small dependency-free Markdown parser for KEI OS chat rendering.
  * Supports headings, paragraphs, unordered/ordered lists, blockquotes, fenced
- * code blocks, horizontal rules, bold, italic, strikethrough, inline code and links.
+ * code blocks, horizontal rules, GFM pipe tables, bold, italic, strikethrough,
+ * inline code and links.
  */
 public final class MarkdownRenderer {
     public static final int COLOR_H1 = 0xFDA1A0;
@@ -16,6 +17,9 @@ public final class MarkdownRenderer {
     public static final int COLOR_LINK = 0x8FB8FF;
     public static final int COLOR_CODE = 0x9ADCF0;
 
+    public sealed interface Block permits Line, Table {
+    }
+
     public record StyleSpan(String text, boolean bold, boolean italic, boolean underline,
                             boolean strike, boolean code, int color) {
         public static StyleSpan plain(String text) {
@@ -23,27 +27,41 @@ public final class MarkdownRenderer {
         }
     }
 
-    public record Line(List<StyleSpan> spans, boolean blank) {
+    public record Line(List<StyleSpan> spans, boolean blank) implements Block {
         public static Line blankLine() {
             return new Line(List.of(), true);
         }
     }
 
+    public enum Alignment {
+        LEFT, CENTER, RIGHT
+    }
+
+    public record Table(List<Alignment> alignments, List<List<StyleSpan>> headers,
+                        List<List<List<StyleSpan>>> rows) implements Block {
+    }
+
+    private record ParsedTable(Table table, int nextIndex) {
+    }
+
     private MarkdownRenderer() {
     }
 
-    public static List<Line> parse(String markdown) {
-        List<Line> result = new ArrayList<>();
+    public static List<Block> parse(String markdown) {
+        List<Block> result = new ArrayList<>();
         if (markdown == null || markdown.isEmpty()) {
             return result;
         }
         String[] rawLines = markdown.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
         boolean inCode = false;
         boolean lastBlank = false;
-        for (String raw : rawLines) {
+        int index = 0;
+        while (index < rawLines.length) {
+            String raw = rawLines[index];
             String trimmed = raw.trim();
             if (trimmed.startsWith("```")) {
                 inCode = !inCode;
+                index++;
                 continue;
             }
             if (inCode) {
@@ -53,6 +71,7 @@ public final class MarkdownRenderer {
                     result.add(Line.blankLine());
                 }
                 lastBlank = raw.isEmpty();
+                index++;
                 continue;
             }
             if (trimmed.isEmpty()) {
@@ -60,12 +79,20 @@ public final class MarkdownRenderer {
                     result.add(Line.blankLine());
                     lastBlank = true;
                 }
+                index++;
                 continue;
             }
             lastBlank = false;
+            if (isTableStart(rawLines, index)) {
+                ParsedTable parsed = parseTable(rawLines, index);
+                result.add(parsed.table());
+                index = parsed.nextIndex();
+                continue;
+            }
             if (trimmed.matches("^(-{3,}|\\*{3,}|_{3,})$")) {
                 result.add(new Line(List.of(new StyleSpan("────────────────", false, false, false, false, false,
                         COLOR_MUTED)), false));
+                index++;
                 continue;
             }
             if (trimmed.startsWith("#")) {
@@ -82,6 +109,7 @@ public final class MarkdownRenderer {
                                 span.code(), span.color() == -1 ? color : span.color()));
                     }
                     result.add(new Line(styled, false));
+                    index++;
                     continue;
                 }
             }
@@ -94,6 +122,7 @@ public final class MarkdownRenderer {
                             span.code(), span.color() == -1 ? COLOR_MUTED : span.color()));
                 }
                 result.add(new Line(spans, false));
+                index++;
                 continue;
             }
             if (raw.matches("^\\s*[-*+]\\s+.*$")) {
@@ -103,29 +132,123 @@ public final class MarkdownRenderer {
                 spans.add(new StyleSpan("• ", true, false, false, false, false, COLOR_H1));
                 spans.addAll(parseInline(content));
                 result.add(new Line(spans, false));
+                index++;
                 continue;
             }
             if (raw.matches("^\\s*\\d+[.)]\\s+.*$")) {
-                int start = 0;
-                while (start < raw.length() && (Character.isWhitespace(raw.charAt(start)) || Character.isDigit(raw.charAt(start))
-                        || raw.charAt(start) == '.' || raw.charAt(start) == ')')) {
-                    start++;
+                int contentStart = 0;
+                while (contentStart < raw.length() && (Character.isWhitespace(raw.charAt(contentStart))
+                        || Character.isDigit(raw.charAt(contentStart))
+                        || raw.charAt(contentStart) == '.' || raw.charAt(contentStart) == ')')) {
+                    contentStart++;
                 }
-                String marker = raw.substring(0, Math.min(start, raw.length())).trim();
-                String content = start < raw.length() ? raw.substring(start).trim() : "";
+                String marker = raw.substring(0, Math.min(contentStart, raw.length())).trim();
+                String content = contentStart < raw.length() ? raw.substring(contentStart).trim() : "";
                 List<StyleSpan> spans = new ArrayList<>();
                 spans.add(new StyleSpan(marker + " ", true, false, false, false, false, COLOR_H1));
                 spans.addAll(parseInline(content));
                 result.add(new Line(spans, false));
+                index++;
                 continue;
             }
             result.add(new Line(parseInline(raw), false));
+            index++;
         }
-        // Remove trailing blank lines caused by the final newline.
-        while (!result.isEmpty() && result.get(result.size() - 1).blank()) {
+        while (!result.isEmpty() && result.get(result.size() - 1) instanceof Line line && line.blank()) {
             result.remove(result.size() - 1);
         }
         return result;
+    }
+
+    private static boolean isTableStart(String[] lines, int index) {
+        if (index + 1 >= lines.length) {
+            return false;
+        }
+        String header = lines[index];
+        if (!header.contains("|")) {
+            return false;
+        }
+        String trimmed = header.trim();
+        if (trimmed.startsWith("#") || trimmed.startsWith(">") || trimmed.startsWith("```")
+                || trimmed.matches("^\\s*[-*+]\\s+.*$") || trimmed.matches("^\\s*\\d+[.)]\\s+.*$")) {
+            return false;
+        }
+        String delimiter = lines[index + 1];
+        if (!delimiter.contains("|")) {
+            return false;
+        }
+        List<String> headerCells = splitTableRow(header);
+        List<String> delimiterCells = splitTableRow(delimiter);
+        if (headerCells.isEmpty() || headerCells.size() != delimiterCells.size()) {
+            return false;
+        }
+        for (String cell : delimiterCells) {
+            if (!cell.matches("^:?-+:?$")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static ParsedTable parseTable(String[] lines, int index) {
+        List<String> headerCells = splitTableRow(lines[index]);
+        List<String> delimiterCells = splitTableRow(lines[index + 1]);
+        int columns = headerCells.size();
+        List<Alignment> alignments = new ArrayList<>();
+        for (String cell : delimiterCells) {
+            boolean left = cell.startsWith(":");
+            boolean right = cell.endsWith(":");
+            alignments.add(left && right ? Alignment.CENTER : right ? Alignment.RIGHT : Alignment.LEFT);
+        }
+        List<List<StyleSpan>> headers = new ArrayList<>();
+        for (String cell : headerCells) {
+            headers.add(List.copyOf(parseInline(cell)));
+        }
+        List<List<List<StyleSpan>>> rows = new ArrayList<>();
+        int cursor = index + 2;
+        while (cursor < lines.length) {
+            String raw = lines[cursor];
+            String trimmed = raw.trim();
+            if (trimmed.isEmpty() || !raw.contains("|")) {
+                break;
+            }
+            List<String> cells = splitTableRow(raw);
+            List<List<StyleSpan>> row = new ArrayList<>();
+            for (int column = 0; column < columns; column++) {
+                String cell = column < cells.size() ? cells.get(column) : "";
+                row.add(List.copyOf(parseInline(cell)));
+            }
+            rows.add(List.copyOf(row));
+            cursor++;
+        }
+        Table table = new Table(List.copyOf(alignments), List.copyOf(headers), List.copyOf(rows));
+        return new ParsedTable(table, cursor);
+    }
+
+    private static List<String> splitTableRow(String line) {
+        String text = line.trim();
+        if (text.startsWith("|")) {
+            text = text.substring(1);
+        }
+        if (text.endsWith("|") && (text.length() < 2 || text.charAt(text.length() - 2) != '\\')) {
+            text = text.substring(0, text.length() - 1);
+        }
+        List<String> cells = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\\' && i + 1 < text.length() && text.charAt(i + 1) == '|') {
+                current.append('|');
+                i++;
+            } else if (c == '|') {
+                cells.add(current.toString().trim());
+                current.setLength(0);
+            } else {
+                current.append(c);
+            }
+        }
+        cells.add(current.toString().trim());
+        return cells;
     }
 
     private static List<StyleSpan> parseInline(String text) {

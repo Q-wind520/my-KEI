@@ -20,8 +20,9 @@ class ConfirmationOverlayLayoutTest {
                 assertTrue(panel.x() + panel.w() <= size[0] && panel.y() + panel.h() <= size[1]);
                 assertTrue(panel.w() >= 1 && panel.h() >= 1);
                 ConfirmationOverlayLayout.Rect[] buttons = allowSession
-                        ? new ConfirmationOverlayLayout.Rect[]{layout.allowOnce(), layout.allowSession(), layout.deny()}
-                        : new ConfirmationOverlayLayout.Rect[]{layout.allowOnce(), layout.deny()};
+                        ? new ConfirmationOverlayLayout.Rect[]{layout.allowOnce(), layout.allowSession(),
+                        layout.allowAll(), layout.deny()}
+                        : new ConfirmationOverlayLayout.Rect[]{layout.allowOnce(), layout.allowAll(), layout.deny()};
                 for (ConfirmationOverlayLayout.Rect button : buttons) {
                     assertTrue(button.w() >= 1 && button.h() >= 1);
                     assertTrue(button.x() >= panel.x() && button.y() >= panel.y());

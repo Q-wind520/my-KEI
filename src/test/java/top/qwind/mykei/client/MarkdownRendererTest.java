@@ -14,15 +14,24 @@ class MarkdownRendererTest {
         return sb.toString();
     }
 
+    private static String cellText(List<MarkdownRenderer.StyleSpan> spans) {
+        StringBuilder sb = new StringBuilder();
+        for (MarkdownRenderer.StyleSpan span : spans) {
+            sb.append(span.text());
+        }
+        return sb.toString();
+    }
+
     private static MarkdownRenderer.StyleSpan find(List<MarkdownRenderer.StyleSpan> spans, String needle) {
         return spans.stream().filter(s -> s.text().contains(needle)).findFirst().orElseThrow();
     }
 
     @Test
     void parsesInlineFormatting() {
-        List<MarkdownRenderer.Line> lines = MarkdownRenderer.parse("Hello **bold** and *italic* with `code` and ~~gone~~ and [docs](https://example.com)");
-        assertEquals(1, lines.size());
-        List<MarkdownRenderer.StyleSpan> spans = lines.get(0).spans();
+        List<MarkdownRenderer.Block> blocks = MarkdownRenderer.parse("Hello **bold** and *italic* with `code` and ~~gone~~ and [docs](https://example.com)");
+        assertEquals(1, blocks.size());
+        MarkdownRenderer.Line line = assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(0));
+        List<MarkdownRenderer.StyleSpan> spans = line.spans();
         assertTrue(find(spans, "bold").bold());
         assertTrue(find(spans, "italic").italic());
         assertTrue(find(spans, "code").code());
@@ -30,7 +39,7 @@ class MarkdownRendererTest {
         MarkdownRenderer.StyleSpan link = find(spans, "docs");
         assertTrue(link.underline());
         assertEquals(MarkdownRenderer.COLOR_LINK, link.color());
-        assertTrue(text(lines.get(0)).contains("https://example.com"));
+        assertTrue(text(line).contains("https://example.com"));
     }
 
     @Test
@@ -46,7 +55,8 @@ class MarkdownRendererTest {
                 int x = 1;
                 ```
                 """;
-        List<MarkdownRenderer.Line> lines = MarkdownRenderer.parse(md);
+        List<MarkdownRenderer.Block> blocks = MarkdownRenderer.parse(md);
+        List<MarkdownRenderer.Line> lines = blocks.stream().map(MarkdownRenderer.Line.class::cast).toList();
         assertEquals("Title", text(lines.get(0)));
         assertTrue(lines.get(0).spans().get(0).bold());
         assertEquals(MarkdownRenderer.COLOR_H1, lines.get(0).spans().get(0).color());
@@ -65,13 +75,58 @@ class MarkdownRendererTest {
 
     @Test
     void preservesPlainTextUnmatchedMarkersAndBlankLines() {
-        List<MarkdownRenderer.Line> lines = MarkdownRenderer.parse("plain text\n\nminecraft:iron_ingot and 2*3*4 and *unclosed");
-        assertEquals(3, lines.size());
-        assertTrue(lines.get(1).blank());
-        assertEquals("plain text", text(lines.get(0)));
-        assertTrue(text(lines.get(2)).contains("minecraft:iron_ingot"));
-        assertTrue(text(lines.get(2)).contains("*unclosed"));
+        List<MarkdownRenderer.Block> blocks = MarkdownRenderer.parse("plain text\n\nminecraft:iron_ingot and 2*3*4 and *unclosed");
+        assertEquals(3, blocks.size());
+        assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(0));
+        assertTrue(((MarkdownRenderer.Line) blocks.get(1)).blank());
+        MarkdownRenderer.Line last = assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(2));
+        assertTrue(text(last).contains("minecraft:iron_ingot"));
+        assertTrue(text(last).contains("*unclosed"));
         assertTrue(MarkdownRenderer.parse("").isEmpty());
         assertTrue(MarkdownRenderer.parse(null).isEmpty());
+    }
+
+    @Test
+    void parsesPipeTablesWithAlignmentAndInlineFormatting() {
+        String md = """
+                | 区域 | 内容 | 数量 |
+                |:---|---:|:---:|
+                | **王座厅** | `金块`台基 | 3 |
+                | 红毯 | 10 块 |
+                """;
+        List<MarkdownRenderer.Block> blocks = MarkdownRenderer.parse(md);
+        assertEquals(1, blocks.size());
+        MarkdownRenderer.Table table = assertInstanceOf(MarkdownRenderer.Table.class, blocks.get(0));
+        assertEquals(3, table.headers().size());
+        assertEquals("区域", cellText(table.headers().get(0)));
+        assertEquals(List.of(MarkdownRenderer.Alignment.LEFT, MarkdownRenderer.Alignment.RIGHT,
+                MarkdownRenderer.Alignment.CENTER), table.alignments());
+        assertEquals(2, table.rows().size());
+        assertEquals(3, table.rows().get(1).size());
+        assertEquals("", cellText(table.rows().get(1).get(2)));
+        assertTrue(find(table.rows().get(0).get(0), "王座厅").bold());
+        assertTrue(find(table.rows().get(0).get(1), "金块").code());
+    }
+
+    @Test
+    void tablesStopAtBlankOrNonPipeLinesAndHandleEscapedPipes() {
+        String md = """
+                before
+
+                | A \\| B | C |
+                | --- | --- |
+                | 1 | 2 |
+
+                after
+                a | b
+                plain""";
+        List<MarkdownRenderer.Block> blocks = MarkdownRenderer.parse(md);
+        assertEquals(7, blocks.size());
+        MarkdownRenderer.Table table = assertInstanceOf(MarkdownRenderer.Table.class, blocks.get(2));
+        assertEquals("A | B", cellText(table.headers().get(0)));
+        assertEquals(1, table.rows().size());
+        assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(4));
+        MarkdownRenderer.Line pipeParagraph = assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(5));
+        assertTrue(text(pipeParagraph).contains("a | b"));
     }
 }

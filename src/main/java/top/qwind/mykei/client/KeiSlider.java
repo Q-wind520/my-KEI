@@ -25,7 +25,7 @@ public class KeiSlider extends AbstractWidget {
         this.min = min;
         this.max = Math.max(min, max);
         this.step = Math.max(1, step);
-        this.value = Math.max(this.min, Math.min(this.max, initial));
+        this.value = KeiSliderMath.snapValue(initial, this.min, this.max, this.step);
         this.onChange = onChange;
     }
 
@@ -34,7 +34,7 @@ public class KeiSlider extends AbstractWidget {
     }
 
     public void setValue(int newValue) {
-        this.value = Math.max(min, Math.min(max, newValue));
+        this.value = KeiSliderMath.snapValue(newValue, min, max, step);
     }
 
     private int usableWidth() {

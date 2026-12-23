@@ -7,7 +7,7 @@ public final class ConfirmationOverlayLayout {
         }
     }
 
-    public record Layout(Rect panel, Rect allowOnce, Rect allowSession, Rect deny,
+    public record Layout(Rect panel, Rect allowOnce, Rect allowSession, Rect allowAll, Rect deny,
                          int textWidth, int textTop, boolean showAllowSession) {
     }
 
@@ -24,29 +24,36 @@ public final class ConfirmationOverlayLayout {
         int panelY = Math.max(0, (height - panelH) / 2);
         Rect panel = new Rect(panelX, panelY, panelW, panelH);
 
-        int count = allowSession ? 3 : 2;
         int padding = panelW >= 32 ? 8 : 0;
-        int gap = panelW >= 48 ? 6 : 1;
-        int buttonH = Math.max(1, Math.min(18, panelH - padding * 2 - (panelH >= 48 ? 16 : 0)));
-        int available = Math.max(count, panelW - padding * 2 - gap * (count - 1));
-        int buttonW = Math.max(1, available / count);
-        int buttonY = panelY + panelH - padding - buttonH;
-        if (buttonY < panelY) {
-            buttonY = panelY;
+        int gap = panelW >= 48 ? 4 : 1;
+        int innerW = Math.max(1, panelW - padding * 2);
+        int buttonH = Math.max(1, Math.min(18, (panelH - padding * 2 - gap) / 2));
+        int halfW = Math.max(1, (innerW - gap) / 2);
+        int row2Y = panelY + panelH - padding - buttonH;
+        if (row2Y < panelY) {
+            row2Y = panelY;
+        }
+        int row1Y = row2Y - gap - buttonH;
+        if (row1Y < panelY) {
+            row1Y = panelY;
         }
         int startX = panelX + padding;
-        Rect allowOnce = new Rect(startX, buttonY, buttonW, buttonH);
+
+        Rect allowOnce = new Rect(startX, row1Y, halfW, buttonH);
         Rect allowSessionRect;
+        Rect allowAll;
         Rect deny;
         if (allowSession) {
-            allowSessionRect = new Rect(startX + (buttonW + gap), buttonY, buttonW, buttonH);
-            deny = new Rect(startX + (buttonW + gap) * 2, buttonY, buttonW, buttonH);
+            allowSessionRect = new Rect(startX + halfW + gap, row1Y, halfW, buttonH);
+            allowAll = new Rect(startX, row2Y, halfW, buttonH);
+            deny = new Rect(startX + halfW + gap, row2Y, halfW, buttonH);
         } else {
             allowSessionRect = new Rect(0, 0, 0, 0);
-            deny = new Rect(startX + (buttonW + gap), buttonY, buttonW, buttonH);
+            allowAll = new Rect(startX + halfW + gap, row1Y, halfW, buttonH);
+            deny = new Rect(startX, row2Y, innerW, buttonH);
         }
-        int textW = Math.max(1, panelW - padding * 2);
+        int textW = innerW;
         int textTop = panelY + (panelH >= 32 ? 6 : 1);
-        return new Layout(panel, allowOnce, allowSessionRect, deny, textW, textTop, allowSession);
+        return new Layout(panel, allowOnce, allowSessionRect, allowAll, deny, textW, textTop, allowSession);
     }
 }

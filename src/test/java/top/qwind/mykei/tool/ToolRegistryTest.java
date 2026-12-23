@@ -445,4 +445,35 @@ class ToolRegistryTest {
         assertEquals(2, confirmations.get());
         assertFalse(allowSessionSeen.get());
     }
+
+    @Test
+    void allowAllSkipsAllFutureConfirmationsUntilSessionCleared(@TempDir Path dir) {
+        AtomicInteger confirmations = new AtomicInteger();
+        ToolRegistry registry = new ToolRegistry(dir, (n, a, s) -> {
+            confirmations.incrementAndGet();
+            return CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ALL);
+        }, 8000);
+        registry.register(tool("op.tool", PermissionLevel.OPERATOR, true,
+                args -> ToolResult.ok(new JsonPrimitive("ok"))));
+        registry.register(tool("play.tool", PermissionLevel.PLAY, true,
+                args -> ToolResult.ok(new JsonPrimitive("ok"))));
+        registry.register(new KeiTool() {
+            @Override public String name() { return "always.tool"; }
+            @Override public String description() { return "always"; }
+            @Override public JsonObject inputSchema() { return new JsonObject(); }
+            @Override public PermissionLevel permission() { return PermissionLevel.OBSERVE; }
+            @Override public boolean alwaysConfirm() { return true; }
+            @Override public ToolResult execute(JsonObject args) { return ToolResult.ok(new JsonPrimitive("ok")); }
+        });
+
+        assertTrue(registry.execute("op.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
+        assertTrue(registry.execute("op.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
+        assertTrue(registry.execute("play.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
+        assertTrue(registry.execute("always.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
+        assertEquals(1, confirmations.get());
+
+        registry.clearSessionApprovals();
+        assertTrue(registry.execute("op.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
+        assertEquals(2, confirmations.get());
+    }
 }

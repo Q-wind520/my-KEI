@@ -4,6 +4,19 @@ final class KeiSliderMath {
     private KeiSliderMath() {
     }
 
+    static int snapValue(int value, int min, int max, int step) {
+        if (max <= min) {
+            return min;
+        }
+        if (step <= 0) {
+            step = 1;
+        }
+        int clamped = Math.max(min, Math.min(max, value));
+        long steps = Math.round((clamped - min) / (double) step);
+        long snapped = min + steps * step;
+        return (int) Math.max(min, Math.min(max, snapped));
+    }
+
     static int snap(double mouseX, double trackX, double trackWidth, int min, int max, int step) {
         if (max <= min) {
             return min;

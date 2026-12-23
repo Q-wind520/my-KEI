@@ -151,8 +151,8 @@
   "kei.settings.permissions.operator": "管理员",
   "kei.settings.permissions.observe.desc": "只能读取游戏数据、任务、配方与日志，不能修改任何内容。",
   "kei.settings.permissions.play.desc": "只读权限加上普通玩家动作：直接与方块/实体/物品交互以及键鼠回退。",
-  "kei.settings.permissions.operator.desc": "游玩权限加上任意服务端命令、Minecraft 选项与模组配置读写。管理员操作每次都需要单独确认。",
-  "kei.settings.permissions.warning": "管理员权限允许 KEI 执行任意命令并修改任意设置与配置；每次写操作仍需你单独确认，且无法使用“本次会话允许”。",
+  "kei.settings.permissions.operator.desc": "游玩权限加上任意服务端命令、Minecraft 选项与模组配置读写。管理员操作默认每次单独确认；在确认卡选择「全部接受」后，本会话后续所有操作不再询问。",
+  "kei.settings.permissions.warning": "管理员权限允许 KEI 执行任意命令并修改任意设置与配置。管理员操作默认每次单独确认；点击「全部接受」会跳过本会话后续所有确认（包括管理员操作），请谨慎使用。",
   "kei.settings.permissions.confirm_on": "写操作需要确认：开启",
   "kei.settings.permissions.confirm_off": "写操作需要确认：关闭",
   "kei.settings.permissions.saved": "权限已更新并立即生效。",
@@ -161,5 +161,6 @@
   "kei.settings.opacity.value": "%s%%",
   "kei.settings.permissions.confirm_label": "写操作需要确认",
   "kei.settings.toggle.on": "开启",
-  "kei.settings.toggle.off": "关闭"
+  "kei.settings.toggle.off": "关闭",
+  "kei.button.allow_all": "全部接受"
 }

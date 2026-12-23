@@ -60,7 +60,7 @@ public final class KeiConfig {
                 .define("confirmWrites", true);
         MAX_TOOL_ROUNDS = builder
                 .comment("Maximum tool-calling rounds per question")
-                .defineInRange("maxToolRounds", 32, 1, 64);
+                .defineInRange("maxToolRounds", 64, 1, 256);
         REQUEST_TIMEOUT_SECONDS = builder
                 .comment("LLM request timeout in seconds")
                 .defineInRange("requestTimeoutSeconds", 60, 5, 300);
@@ -178,7 +178,12 @@ public final class KeiConfig {
     }
 
     public static int uiOpacity() {
-        return Math.max(40, Math.min(100, UI_OPACITY.get()));
+        return snapUiOpacity(UI_OPACITY.get());
+    }
+
+    private static int snapUiOpacity(int value) {
+        int clamped = Math.max(40, Math.min(100, value));
+        return 40 + Math.round((clamped - 40) / 5.0f) * 5;
     }
 
     public static void updateApi(String provider, String apiUrl, String apiKey, String model) {
@@ -225,7 +230,7 @@ public final class KeiConfig {
     }
 
     public static void updateUiOpacity(int opacity) {
-        UI_OPACITY.set(Math.max(40, Math.min(100, opacity)));
+        UI_OPACITY.set(snapUiOpacity(opacity));
         save();
     }
 }
