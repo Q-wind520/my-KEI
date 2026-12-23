@@ -64,7 +64,7 @@ export JAVA_HOME=/usr/lib/jvm/zulu-17.0.20.1-jdk   # shell 默认 Java 25 不兼
 ## 已知限制 / 尚未实现
 
 - **M1 剩余**：OpenAI 客户端尚未实现流式输出；会话重命名未实现（只能新建/切换/删除）。
-- **M2 剩余**：配方只接原版 `RecipeManager`，EMI/GTCEu/KubeJS 自定义配方未接入；工作台有序配方槽位被扁平化；FTB Quests 任务书文本解析已完成，但玩家任务进度 API 尚未接入；`web.search` 没有独立启用开关，靠确认门禁控制。Markdown 已支持 GFM 管道表格（`KeiScreen` 表格布局/换行/对齐/滚动/按消息内容缓存，解析含块级边界/反斜杠转义/窄宽内边距修正）；右侧栏为按钮轨（`>`/`<` + `1/2/3`）可收起并扩大聊天区；「全部接受」生效时顶栏有可点击撤销提示，审计含 `approval` 来源。
+- **M2 剩余**：配方只接原版 `RecipeManager`，EMI/GTCEu/KubeJS 自定义配方未接入；工作台有序配方槽位被扁平化；FTB Quests 任务书文本解析已完成，但玩家任务进度 API 尚未接入；`web.search` 没有独立启用开关，靠确认门禁控制。Markdown 已支持 GFM 管道表格（`KeiScreen` 表格布局/换行/对齐/滚动/按消息内容缓存，解析含块级边界/反斜杠转义/窄宽内边距修正）；右侧栏为按钮轨（`>`/`<` 收起/展开 + `1/2/3` 互斥切换状态/玩家/系统独占内容栏），可收起并扩大聊天区；「全部接受」生效时顶栏有可点击撤销提示，审计含 `approval` 来源。
 - **M3/M4 剩余与边界**：`inventory.craft`/完整合成动作未实现，合成台及模组自定义机器 GUI 依赖回退层（有限支持）；`input.scroll`/`input.text` 仅 fake 单测，未实机验证；容器 `input.click` 未支持 Shift 快速移动/拖拽/模组自定义 `slotClicked`；`input.mouse_move` 对普通控件的 hover 可能需下一次点击/渲染才更新；模组自定义 Screen 兼容性尽力而为。
 - **尚未实机复验**：2026-12-22 新增的 `player.move_to` / `player.look_at` / `player.rotate`、`block.use_many`、`container.take_all` / `container.put_all`、`command.run.commands` 目前只有单测覆盖（已部署到测试实例，等待用户重启游戏人工复测）。
 - **其他未实机补测**：`entity.interact`/`entity.attack`、存活模式挖掘耗时、保护事件/LAN 拒绝、`input.scroll`/`input.text`。

@@ -30,9 +30,7 @@ public final class KeiScreen extends Screen {
     private static final int RAIL_START_Y = 36;
 
     private static boolean sidebarCollapsed;
-    private static boolean statusExpanded = true;
-    private static boolean playerExpanded = true;
-    private static boolean systemExpanded = true;
+    private static int activeRightSection;
 
     private record SessionRow(int x, int y, int w, int h, String id) {
     }
@@ -52,9 +50,6 @@ public final class KeiScreen extends Screen {
         ChatLine(TableVisualLine table) {
             this(null, 0, table);
         }
-    }
-
-    private record SectionHit(int x, int y, int w, int h, int section) {
     }
 
     private record RailHit(int x, int y, int w, int h, int action) {
@@ -90,7 +85,6 @@ public final class KeiScreen extends Screen {
     private KeiButton denyButton;
 
     private final List<SessionRow> sessionRows = new ArrayList<>();
-    private final List<SectionHit> sectionHits = new ArrayList<>();
     private final List<RailHit> railHits = new ArrayList<>();
     private final KeiSidebarCollector sidebarCollector = new KeiSidebarCollector();
     private List<ChatLine> cachedMessageLines = List.of();
@@ -118,7 +112,6 @@ public final class KeiScreen extends Screen {
         this.controller = KeiService.controller();
         chatCacheValid = false;
         railHits.clear();
-        sectionHits.clear();
         sessionRows.clear();
         headerAllowAllX = -1;
         headerAllowAllW = 0;
@@ -245,19 +238,8 @@ public final class KeiScreen extends Screen {
     private void toggleSidebarCollapsed() {
         sidebarCollapsed = !sidebarCollapsed;
         railHits.clear();
-        sectionHits.clear();
         recalculateLayout();
         layoutChatControls();
-    }
-
-    private void setSectionExpanded(int section, boolean expanded) {
-        if (section == 1) {
-            statusExpanded = expanded;
-        } else if (section == 2) {
-            playerExpanded = expanded;
-        } else if (section == 3) {
-            systemExpanded = expanded;
-        }
     }
 
     private Component confirmationLabel(String fullKey, String shortKey, int width, KeiButton.Variant variant) {
@@ -776,7 +758,6 @@ public final class KeiScreen extends Screen {
     }
 
     private void renderRightSidebar(GuiGraphics graphics, int mouseX, int mouseY) {
-        sectionHits.clear();
         railHits.clear();
         if (sidebarCollapsed) {
             renderRail(graphics, mouseX, mouseY);
@@ -795,14 +776,17 @@ public final class KeiScreen extends Screen {
         int cardW = Math.max(60, rightSidebarW - 8);
         int textW = Math.max(32, cardW - 14);
         int y = 36;
-        y = renderCard(graphics, 0, cardX, y, cardW, I18n.get("kei.sidebar.status"), accent(),
-                statusExpanded, buildStatusLines(stats, textW), mouseX, mouseY);
-        y += 6;
-        y = renderCard(graphics, 1, cardX, y, cardW, I18n.get("kei.sidebar.player"), accent(),
-                playerExpanded, buildPlayerLines(snapshot.player(), textW), mouseX, mouseY);
-        y += 6;
-        y = renderCard(graphics, 2, cardX, y, cardW, I18n.get("kei.sidebar.system"), accent(),
-                systemExpanded, buildSystemLines(snapshot.system(), textW), mouseX, mouseY);
+        int section = Math.max(0, Math.min(2, activeRightSection));
+        if (section == 1) {
+            renderCard(graphics, cardX, y, cardW, I18n.get("kei.sidebar.player"), accent(),
+                    buildPlayerLines(snapshot.player(), textW));
+        } else if (section == 2) {
+            renderCard(graphics, cardX, y, cardW, I18n.get("kei.sidebar.system"), accent(),
+                    buildSystemLines(snapshot.system(), textW));
+        } else {
+            renderCard(graphics, cardX, y, cardW, I18n.get("kei.sidebar.status"), accent(),
+                    buildStatusLines(stats, textW));
+        }
         graphics.disableScissor();
         renderRail(graphics, mouseX, mouseY);
     }
@@ -815,13 +799,13 @@ public final class KeiScreen extends Screen {
                 KeiButton.Variant.SECONDARY, false, 0);
         by += RAIL_BUTTON_H + RAIL_BUTTON_GAP;
         drawRailButton(graphics, mouseX, mouseY, bx, by, "1",
-                KeiButton.Variant.OPTION, !sidebarCollapsed && statusExpanded, 1);
+                KeiButton.Variant.OPTION, !sidebarCollapsed && activeRightSection == 0, 1);
         by += RAIL_BUTTON_H + RAIL_BUTTON_GAP;
         drawRailButton(graphics, mouseX, mouseY, bx, by, "2",
-                KeiButton.Variant.OPTION, !sidebarCollapsed && playerExpanded, 2);
+                KeiButton.Variant.OPTION, !sidebarCollapsed && activeRightSection == 1, 2);
         by += RAIL_BUTTON_H + RAIL_BUTTON_GAP;
         drawRailButton(graphics, mouseX, mouseY, bx, by, "3",
-                KeiButton.Variant.OPTION, !sidebarCollapsed && systemExpanded, 3);
+                KeiButton.Variant.OPTION, !sidebarCollapsed && activeRightSection == 2, 3);
     }
 
     private void drawRailButton(GuiGraphics graphics, int mouseX, int mouseY, int x, int y, String label,
@@ -833,53 +817,43 @@ public final class KeiScreen extends Screen {
         railHits.add(new RailHit(x, y, RAIL_BUTTON_W, RAIL_BUTTON_H, action));
     }
 
-    private int renderCard(GuiGraphics graphics, int section, int x, int y, int w, String title, int accent,
-                           boolean expanded, List<CardLine> lines, int mouseX, int mouseY) {
+    private int renderCard(GuiGraphics graphics, int x, int y, int w, String title, int accent,
+                           List<CardLine> lines) {
         int headerH = Math.max(16, lineHeight() + 5);
         int contentHeight = 0;
-        if (expanded) {
-            for (CardLine line : lines) {
-                contentHeight += line.spacerFlag() ? 3 : (line.progress() >= 0 ? 8 : lineHeight());
-            }
+        for (CardLine line : lines) {
+            contentHeight += line.spacerFlag() ? 3 : (line.progress() >= 0 ? 8 : lineHeight());
         }
-        int height = headerH + (expanded ? contentHeight + 6 : 0);
-        boolean hovered = mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + headerH;
+        int height = headerH + contentHeight + 6;
         graphics.fill(x, y, x + w, y + height, KeiTheme.card());
-        if (hovered) {
-            graphics.fill(x + 1, y + 1, x + w - 1, y + headerH, KeiTheme.surface());
-        }
         drawOutline(graphics, x, y, w, height, KeiTheme.border());
         graphics.fill(x, y, x + 3, y + height, accent);
-        String arrow = expanded ? "▾" : "▸";
-        drawText(graphics, arrow + " " + title, x + 8, y + 4, accent, true);
-        if (expanded) {
-            int yy = y + headerH;
-            for (CardLine line : lines) {
-                if (line.spacerFlag()) {
-                    yy += 3;
-                    continue;
-                }
-                if (line.progress() >= 0) {
-                    int barX = x + 7;
-                    int barW = Math.max(10, w - 14);
-                    int barY = yy + 1;
-                    graphics.fill(barX, barY, barX + barW, barY + 4, KeiTheme.surfaceActive());
-                    int filled = (int) Math.round(barW * line.progress());
-                    if (filled > 0) {
-                        graphics.fill(barX, barY, barX + filled, barY + 4, line.progressColor());
-                    }
-                    yy += 8;
-                    continue;
-                }
-                int tx = x + 7;
-                for (Span span : line.spans()) {
-                    drawText(graphics, span.text(), tx, yy, span.color(), false);
-                    tx += textWidth(span.text());
-                }
-                yy += lineHeight();
+        drawText(graphics, title, x + 8, y + 4, accent, true);
+        int yy = y + headerH;
+        for (CardLine line : lines) {
+            if (line.spacerFlag()) {
+                yy += 3;
+                continue;
             }
+            if (line.progress() >= 0) {
+                int barX = x + 7;
+                int barW = Math.max(10, w - 14);
+                int barY = yy + 1;
+                graphics.fill(barX, barY, barX + barW, barY + 4, KeiTheme.surfaceActive());
+                int filled = (int) Math.round(barW * line.progress());
+                if (filled > 0) {
+                    graphics.fill(barX, barY, barX + filled, barY + 4, line.progressColor());
+                }
+                yy += 8;
+                continue;
+            }
+            int tx = x + 7;
+            for (Span span : line.spans()) {
+                drawText(graphics, span.text(), tx, yy, span.color(), false);
+                tx += textWidth(span.text());
+            }
+            yy += lineHeight();
         }
-        sectionHits.add(new SectionHit(x, y, w, headerH, section));
         return y + height;
     }
 
@@ -1126,16 +1100,6 @@ public final class KeiScreen extends Screen {
         this.minecraft.setScreen(new KeiSettingsScreen(this));
     }
 
-    private void toggleSection(int section) {
-        if (section == 0) {
-            statusExpanded = !statusExpanded;
-        } else if (section == 1) {
-            playerExpanded = !playerExpanded;
-        } else if (section == 2) {
-            systemExpanded = !systemExpanded;
-        }
-    }
-
     private static String formatNumber(double value) {
         if (Math.abs(value - Math.rint(value)) < 0.05) {
             return Long.toString(Math.round(value));
@@ -1253,13 +1217,6 @@ public final class KeiScreen extends Screen {
                     return true;
                 }
             }
-            for (SectionHit hit : sectionHits) {
-                if (mouseX >= hit.x() && mouseX <= hit.x() + hit.w()
-                        && mouseY >= hit.y() && mouseY <= hit.y() + hit.h()) {
-                    toggleSection(hit.section());
-                    return true;
-                }
-            }
         }
         if (button == 0 && controller != null) {
             for (SessionRow row : sessionRows) {
@@ -1277,15 +1234,16 @@ public final class KeiScreen extends Screen {
     private void handleRailClick(int action) {
         if (action == 0) {
             toggleSidebarCollapsed();
-        } else if (sidebarCollapsed) {
+            return;
+        }
+        int section = Math.max(0, Math.min(2, action - 1));
+        boolean wasCollapsed = sidebarCollapsed;
+        activeRightSection = section;
+        if (wasCollapsed) {
             sidebarCollapsed = false;
-            setSectionExpanded(action, true);
             railHits.clear();
-            sectionHits.clear();
             recalculateLayout();
             layoutChatControls();
-        } else {
-            toggleSection(action - 1);
         }
     }
 
