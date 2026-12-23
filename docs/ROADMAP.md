@@ -26,7 +26,7 @@
 
 ## M1 — KEI OS UI + Agent 循环（核心已完成）
 
-- 已完成：`KEI OS` 实时聊天、输入/Send/Stop、工具调用摘要、权限确认卡片、会话新建/切换/删除与 append-only JSONL 持久化、会话全量历史重放、i18n（`en_us`/`zh_cn`）、Markdown 子集渲染、右侧状态/玩家/系统资源卡片、设置页（API / 权限 / 外观字体 / 关于赞助）
+- 已完成：`KEI OS` 实时聊天、输入/Send/Stop、工具调用摘要、权限确认卡片、会话新建/切换/删除与 append-only JSONL 持久化、会话全量历史重放、i18n（`en_us`/`zh_cn`/`ru_ru`）、Markdown 子集渲染、右侧状态/玩家/系统资源卡片、设置页（API / 权限 / 外观字体 / 关于赞助）
 - 已完成：OpenAI 兼容客户端（DeepSeek 默认，**非流式**）、tool-calling 循环、Tool Registry（权限/确认/审计/截断）、`/kei stop`、截图与自身 UI 隔离
 - 已完成验证：`my-KEI-Test` 中 mock LLM 与真实 DeepSeek 均验证提问 → 调用真实工具 → 基于真实数据回答；中文 UI、append-only 前缀逐字节一致
 - 剩余：流式输出、会话重命名

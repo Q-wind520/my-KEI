@@ -90,7 +90,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
 ### 5.1 UI（`KEI OS`，`/kei` / `Shift+F8`）
 
 - 客户端 Screen 覆盖层，名称 `KEI OS`；`/kei` 注册为客户端命令，`Shift+F8` 注册为 Forge `KeyMapping` 默认绑定（`KeyConflictContext.IN_GAME` + `KeyModifier.SHIFT` + F8）；两种方式都直接打开界面，不发送到服务端。
-- 界面 i18n：所有 UI 文案、状态与按键名称通过 `assets/mykei/lang/en_us.json` / `zh_cn.json` 跟随 Minecraft 客户端语言切换（品牌名 `KEI OS` 及模型名除外）。
+- 界面 i18n：所有 UI 文案、状态与按键名称通过 `assets/mykei/lang/en_us.json` / `zh_cn.json` / `ru_ru.json` 跟随 Minecraft 客户端语言切换（品牌名 `KEI OS` 及模型名除外）。
 - 主题与布局（暗色终端方向，2026-12-23）：`KeiTheme` 统一颜色与不透明度 token（深梅子底 `#100D12`/`#140E13`/`#1B1318` + 粉色强调色 `#FDA1A0`）；主界面、设置页、确认覆盖层与 HUD 共用 token；按钮/输入框/选项卡/开关/滑条全部为自绘控件（`KeiButton`/`KeiTextField`/`KeiSwitch`/`KeiSlider`，直角扁平、1px 边框、统一 hover/active/selected/disabled/focus 状态），不再使用原版按钮/输入框纹理。聊天消息支持 Markdown 渲染（标题、粗体、斜体、删除线、行内代码、链接、无序/有序列表、引用、代码块、分隔线，以及 GFM 管道表格（`MarkdownRenderer.Table` + `MarkdownTableLayout` 列宽分配/单元格换行/对齐/边框表头）围栏代码块渲染为独立卡片（`MarkdownRenderer.CodeBlock`，语言标签 + 右侧「复制」按钮，点击写入系统剪贴板并短暂显示「已复制」，布局由 `CodeBlockLayout` 计算）；不渲染 `**` 等原始符号）。除左侧会话栏与中间聊天区外，右侧边栏为三张可独立点击展开/收起的卡片（折叠状态跨界面重开保留），最右侧有窄按钮轨（仅 `1`/`2`/`3` 三个互斥 tab，分别独占显示状态/玩家/系统卡片内容；再次点击当前打开的 tab 会隐藏内容栏，点击任意 tab 再展开并切换，隐藏时仅保留按钮轨并扩大聊天区）；各数据项使用独立小卡片（自然高度、不拉伸沾满，内容区溢出时可滚轮滚动）：上下文卡片带进度条（显示已用/模型上下文上限与百分比），KV 缓存命中率仅显示数值、不显示进度条；玩家/系统数据项同样拆分为独立小卡片，系统页包含现实时间卡片：字段标签使用次要色，数值默认正文色，仅生命/FPS/TPS/CPU/内存等状态值使用语义色：
   - 状态 tab：上下文（已用/模型上限 tokens、百分比、进度条、消息数/字符数）、KV 缓存命中率（仅数值）、轮次统计（平均 token 速率、平均用时、平均 TTFT、已测轮数）、上下文来源（对话/工具/系统提示计数），每项为独立小卡片；
   - 玩家实时状态：生命/吸收/护甲/饱食、背包格数与物品数/手持物品、位置/维度/朝向/偏航俯仰；

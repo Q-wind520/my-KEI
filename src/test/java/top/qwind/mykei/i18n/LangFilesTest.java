@@ -8,10 +8,13 @@ import com.google.gson.JsonParser;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 class LangFilesTest {
@@ -31,13 +34,26 @@ class LangFilesTest {
         return keys;
     }
 
+    private static List<String> placeholders(String value) {
+        List<String> found = new ArrayList<>();
+        Matcher matcher = Pattern.compile("%(?:\\d+\\$)?[sd%]").matcher(value == null ? "" : value);
+        while (matcher.find()) {
+            found.add(matcher.group());
+        }
+        found.sort(String::compareTo);
+        return found;
+    }
+
     @Test
-    void englishAndChineseLangFilesHaveSameKeysAndRequiredUiKeys() throws Exception {
+    void englishChineseAndRussianLangFilesHaveSameKeysAndRequiredUiKeys() throws Exception {
         JsonObject en = load("en_us");
         JsonObject zh = load("zh_cn");
+        JsonObject ru = load("ru_ru");
         Set<String> enKeys = keys(en);
         Set<String> zhKeys = keys(zh);
+        Set<String> ruKeys = keys(ru);
         assertEquals(enKeys, zhKeys);
+        assertEquals(enKeys, ruKeys);
         List<String> required = List.of(
                 "key.categories.mykei", "key.mykei.open",
                 "kei.permission.observe", "kei.permission.play", "kei.permission.operator",
@@ -114,9 +130,19 @@ class LangFilesTest {
             assertTrue(enKeys.contains(key), "en missing " + key);
             assertFalse(en.get(key).getAsString().isBlank(), "en blank " + key);
             assertFalse(zh.get(key).getAsString().isBlank(), "zh blank " + key);
+            assertFalse(ru.get(key).getAsString().isBlank(), "ru blank " + key);
         }
         assertNotEquals(en.get("kei.button.send").getAsString(), zh.get("kei.button.send").getAsString());
         assertNotEquals(en.get("kei.sidebar.sessions").getAsString(), zh.get("kei.sidebar.sessions").getAsString());
         assertNotEquals(en.get("kei.status.idle").getAsString(), zh.get("kei.status.idle").getAsString());
+        assertNotEquals(en.get("kei.button.send").getAsString(), ru.get("kei.button.send").getAsString());
+        assertNotEquals(en.get("kei.sidebar.sessions").getAsString(), ru.get("kei.sidebar.sessions").getAsString());
+        assertNotEquals(en.get("kei.status.idle").getAsString(), ru.get("kei.status.idle").getAsString());
+        for (String key : enKeys) {
+            assertEquals(placeholders(en.get(key).getAsString()), placeholders(ru.get(key).getAsString()),
+                    "ru placeholder mismatch: " + key);
+            assertEquals(placeholders(en.get(key).getAsString()), placeholders(zh.get(key).getAsString()),
+                    "zh placeholder mismatch: " + key);
+        }
     }
 }
