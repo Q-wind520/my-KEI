@@ -45,6 +45,7 @@ import top.qwind.mykei.tool.game.InputKeyTool;
 import top.qwind.mykei.tool.game.InputMouseMoveTool;
 import top.qwind.mykei.tool.game.InputScrollTool;
 import top.qwind.mykei.tool.game.InputTextTool;
+import top.qwind.mykei.tool.game.InventoryCraftTool;
 import top.qwind.mykei.tool.game.InventoryMoveTool;
 import top.qwind.mykei.tool.game.InventorySelectTool;
 import top.qwind.mykei.tool.game.ItemUseTool;
@@ -188,6 +189,7 @@ public final class KeiService {
         InventoryActions inventoryActions = new ServerInventoryActions();
         registry.register(new InventorySelectTool(inventoryActions));
         registry.register(new InventoryMoveTool(inventoryActions));
+        registry.register(new InventoryCraftTool(inventoryActions));
         ContainerActions containerActions = new ServerContainerActions();
         registry.register(new ContainerReadTool(containerActions));
         registry.register(new ContainerTakeTool(containerActions));
