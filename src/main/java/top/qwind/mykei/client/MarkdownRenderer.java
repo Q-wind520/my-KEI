@@ -168,9 +168,7 @@ public final class MarkdownRenderer {
         if (!header.contains("|")) {
             return false;
         }
-        String trimmed = header.trim();
-        if (trimmed.startsWith("#") || trimmed.startsWith(">") || trimmed.startsWith("```")
-                || trimmed.matches("^\\s*[-*+]\\s+.*$") || trimmed.matches("^\\s*\\d+[.)]\\s+.*$")) {
+        if (isBlockBoundary(header)) {
             return false;
         }
         String delimiter = lines[index + 1];
@@ -188,6 +186,14 @@ public final class MarkdownRenderer {
             }
         }
         return true;
+    }
+
+    private static boolean isBlockBoundary(String raw) {
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("#") || trimmed.startsWith(">") || trimmed.startsWith("```")) {
+            return true;
+        }
+        return raw.matches("^\\s*[-*+]\\s+.*$") || raw.matches("^\\s*\\d+[.)]\\s+.*$");
     }
 
     private static ParsedTable parseTable(String[] lines, int index) {
@@ -212,6 +218,9 @@ public final class MarkdownRenderer {
             if (trimmed.isEmpty() || !raw.contains("|")) {
                 break;
             }
+            if (isBlockBoundary(raw) || isTableStart(lines, cursor)) {
+                break;
+            }
             List<String> cells = splitTableRow(raw);
             List<List<StyleSpan>> row = new ArrayList<>();
             for (int column = 0; column < columns; column++) {
@@ -230,25 +239,57 @@ public final class MarkdownRenderer {
         if (text.startsWith("|")) {
             text = text.substring(1);
         }
-        if (text.endsWith("|") && (text.length() < 2 || text.charAt(text.length() - 2) != '\\')) {
+        if (text.endsWith("|") && !isEscaped(text, text.length() - 1)) {
             text = text.substring(0, text.length() - 1);
         }
         List<String> cells = new ArrayList<>();
         StringBuilder current = new StringBuilder();
-        for (int i = 0; i < text.length(); i++) {
+        int i = 0;
+        while (i < text.length()) {
             char c = text.charAt(i);
-            if (c == '\\' && i + 1 < text.length() && text.charAt(i + 1) == '|') {
-                current.append('|');
-                i++;
-            } else if (c == '|') {
+            if (c == '\\') {
+                int backslashes = 0;
+                while (i < text.length() && text.charAt(i) == '\\') {
+                    backslashes++;
+                    i++;
+                }
+                if (i < text.length() && text.charAt(i) == '|') {
+                    for (int k = 0; k < backslashes / 2; k++) {
+                        current.append('\\');
+                    }
+                    if ((backslashes & 1) == 1) {
+                        current.append('|');
+                    } else {
+                        cells.add(current.toString().trim());
+                        current.setLength(0);
+                    }
+                    i++;
+                } else {
+                    for (int k = 0; k < backslashes; k++) {
+                        current.append('\\');
+                    }
+                }
+                continue;
+            }
+            if (c == '|') {
                 cells.add(current.toString().trim());
                 current.setLength(0);
-            } else {
-                current.append(c);
+                i++;
+                continue;
             }
+            current.append(c);
+            i++;
         }
         cells.add(current.toString().trim());
         return cells;
+    }
+
+    private static boolean isEscaped(String text, int index) {
+        int backslashes = 0;
+        for (int i = index - 1; i >= 0 && text.charAt(i) == '\\'; i--) {
+            backslashes++;
+        }
+        return (backslashes & 1) == 1;
     }
 
     private static List<StyleSpan> parseInline(String text) {

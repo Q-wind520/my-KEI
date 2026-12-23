@@ -163,5 +163,6 @@
   "kei.settings.toggle.on": "On",
   "kei.settings.toggle.off": "Off",
   "kei.button.allow_all": "Accept all",
-  "kei.button.allow_all_short": "All"
+  "kei.button.allow_all_short": "All",
+  "kei.header.allow_all_active": "Accept all ×"
 }

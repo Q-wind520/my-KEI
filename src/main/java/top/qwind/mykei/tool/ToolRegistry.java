@@ -32,7 +32,7 @@ public final class ToolRegistry {
     private volatile java.util.function.Supplier<String> liveSecret = () -> "";
     private volatile ActionGate actionGate = ActionGate.noop();
     private final Map<String, KeiTool> tools = new LinkedHashMap<>();
-    private final Set<String> sessionApproved = new HashSet<>();
+    private final Set<String> sessionApproved = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile boolean sessionAllowAll;
 
     public ToolRegistry(Path auditDir, ConfirmationHandler confirmation, int maxResultChars, String... secrets) {
@@ -88,6 +88,10 @@ public final class ToolRegistry {
         sessionAllowAll = false;
     }
 
+    public boolean isSessionAllowAll() {
+        return sessionAllowAll;
+    }
+
     public ToolResult execute(String name, JsonObject args, PermissionLevel permission) {
         return execute(name, args, permission, () -> false);
     }
@@ -107,6 +111,7 @@ public final class ToolRegistry {
         auditEntry.add("argKeys", argKeys);
 
         boolean confirmed = false;
+        String approvalSource = "none";
         ToolResult result;
         String preview = "";
         try {
@@ -132,10 +137,21 @@ public final class ToolRegistry {
                     boolean allowSession = !operatorTool;
                     decision = askConfirmation(tool, safeArgs, preview, allowSession);
                     confirmed = decision != ConfirmationResult.DENY;
+                    if (confirmed) {
+                        approvalSource = "prompted";
+                    }
                     if (decision == ConfirmationResult.ALLOW_ALL) {
                         sessionAllowAll = true;
                     } else if (decision == ConfirmationResult.ALLOW_SESSION && allowSession) {
                         sessionApproved.add(tool.name());
+                    }
+                } else if (mode != ConfirmationMode.NONE) {
+                    if (sessionAllowAll) {
+                        approvalSource = "allow_all";
+                    } else if (sessionApproved.contains(tool.name())) {
+                        approvalSource = "session";
+                    } else {
+                        approvalSource = "confirm_off";
                     }
                 }
                 if (decision == ConfirmationResult.DENY) {
@@ -161,6 +177,7 @@ public final class ToolRegistry {
 
         auditEntry.addProperty("preview", preview);
         auditEntry.addProperty("confirmed", confirmed);
+        auditEntry.addProperty("approval", approvalSource);
         auditEntry.addProperty("ok", result.ok());
         auditEntry.addProperty("durationMs", (System.nanoTime() - startNanos) / 1_000_000L);
         if (result.error() != null) {

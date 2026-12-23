@@ -23,7 +23,13 @@ public final class KeiScreen extends Screen {
     private static final ResourceLocation HALO_ICON = new ResourceLocation("mykei", "textures/gui/kei_halo.png");
     private static final int HALO_SIZE = 20;
     private static final int HEADER_TITLE_X = 36;
+    private static final int RIGHT_RAIL_W = 24;
+    private static final int RAIL_BUTTON_W = 18;
+    private static final int RAIL_BUTTON_H = 18;
+    private static final int RAIL_BUTTON_GAP = 4;
+    private static final int RAIL_START_Y = 36;
 
+    private static boolean sidebarCollapsed;
     private static boolean statusExpanded = true;
     private static boolean playerExpanded = true;
     private static boolean systemExpanded = true;
@@ -35,7 +41,7 @@ public final class KeiScreen extends Screen {
     }
 
     private record TableVisualLine(int width, boolean header, boolean rowTop, boolean rowBottom,
-                                   boolean lastRow, List<TableCellText> cells) {
+                                   List<TableCellText> cells) {
     }
 
     private record ChatLine(FormattedCharSequence sequence, int color, TableVisualLine table) {
@@ -49,6 +55,9 @@ public final class KeiScreen extends Screen {
     }
 
     private record SectionHit(int x, int y, int w, int h, int section) {
+    }
+
+    private record RailHit(int x, int y, int w, int h, int action) {
     }
 
     private record Span(String text, int color) {
@@ -82,7 +91,15 @@ public final class KeiScreen extends Screen {
 
     private final List<SessionRow> sessionRows = new ArrayList<>();
     private final List<SectionHit> sectionHits = new ArrayList<>();
+    private final List<RailHit> railHits = new ArrayList<>();
     private final KeiSidebarCollector sidebarCollector = new KeiSidebarCollector();
+    private List<ChatLine> cachedMessageLines = List.of();
+    private long cachedChatSignature;
+    private boolean chatCacheValid;
+    private int headerAllowAllX = -1;
+    private int headerAllowAllY;
+    private int headerAllowAllW;
+    private int headerAllowAllH;
     private int scrollOffset;
     private int maxScroll;
     private int sidebarW;
@@ -99,15 +116,8 @@ public final class KeiScreen extends Screen {
     @Override
     protected void init() {
         this.controller = KeiService.controller();
-        this.sidebarW = Math.max(112, Math.min(150, this.width / 5));
-        this.rightSidebarW = Math.max(150, Math.min(220, this.width * 33 / 100));
-        int pad = 10;
-        this.chatX = sidebarW + pad;
-        this.chatY = 36;
-        int rightStart = this.width - rightSidebarW;
-        this.chatW = Math.max(90, rightStart - pad - chatX);
+        recalculateLayout();
         int inputY = this.height - 30;
-        this.chatBottom = inputY - 8;
 
         int actionW = Math.min(44, Math.max(28, (chatW - 18) / 3));
         int sendX = chatX + chatW - actionW * 2 - 2;
@@ -163,10 +173,83 @@ public final class KeiScreen extends Screen {
                 b -> controller.resolveConfirmation(ConfirmationResult.DENY),
                 KeiButton.Variant.GHOST));
         layoutConfirmationButtons(true);
+        layoutChatControls();
         allowOnceButton.visible = false;
         allowSessionButton.visible = false;
         allowAllButton.visible = false;
         denyButton.visible = false;
+    }
+
+    private int railX() {
+        return this.width - RIGHT_RAIL_W;
+    }
+
+    private int rightPanelX() {
+        return sidebarCollapsed ? railX() : railX() - rightSidebarW;
+    }
+
+    private void recalculateLayout() {
+        this.sidebarW = Math.max(112, Math.min(150, this.width / 5));
+        this.rightSidebarW = Math.max(136, Math.min(196, this.width * 30 / 100));
+        int pad = 10;
+        this.chatX = sidebarW + pad;
+        this.chatY = 36;
+        int rightStart = rightPanelX();
+        this.chatW = Math.max(90, rightStart - pad - chatX);
+        int inputY = this.height - 30;
+        this.chatBottom = inputY - 8;
+    }
+
+    private void layoutChatControls() {
+        int inputY = this.height - 30;
+        int actionW = Math.min(44, Math.max(28, (chatW - 18) / 3));
+        int sendX = chatX + chatW - actionW * 2 - 2;
+        int stopX = chatX + chatW - actionW;
+        int inputW = Math.max(20, sendX - 2 - (chatX + 6));
+        if (input != null) {
+            input.setX(chatX + 6);
+            input.setY(inputY);
+            input.setWidth(inputW);
+            input.setHeight(20);
+        }
+        if (sendButton != null) {
+            sendButton.setX(sendX);
+            sendButton.setY(inputY);
+            sendButton.setWidth(actionW);
+            sendButton.setHeight(20);
+        }
+        if (stopButton != null) {
+            stopButton.setX(stopX);
+            stopButton.setY(inputY);
+            stopButton.setWidth(actionW);
+            stopButton.setHeight(20);
+        }
+        if (allowOnceButton != null) {
+            boolean allowSession = true;
+            if (controller != null) {
+                KeiChatController.ConfirmationPrompt pending = controller.pendingConfirmation();
+                if (pending != null) {
+                    allowSession = pending.allowSession();
+                }
+            }
+            layoutConfirmationButtons(allowSession);
+        }
+    }
+
+    private void toggleSidebarCollapsed() {
+        sidebarCollapsed = !sidebarCollapsed;
+        recalculateLayout();
+        layoutChatControls();
+    }
+
+    private void setSectionExpanded(int section, boolean expanded) {
+        if (section == 1) {
+            statusExpanded = expanded;
+        } else if (section == 2) {
+            playerExpanded = expanded;
+        } else if (section == 3) {
+            systemExpanded = expanded;
+        }
     }
 
     private Component confirmationLabel(String fullKey, String shortKey, int width, KeiButton.Variant variant) {
@@ -234,13 +317,21 @@ public final class KeiScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        int rightStart = this.width - rightSidebarW;
+        int rightStart = rightPanelX();
         graphics.fill(0, 0, this.width, this.height, KeiTheme.bg());
         graphics.fill(0, 30, sidebarW, this.height, KeiTheme.panel());
-        graphics.fill(rightStart, 30, this.width, this.height, KeiTheme.panel());
+        graphics.fill(Math.max(0, rightStart), 30, this.width, this.height, KeiTheme.panel());
         graphics.fillGradient(0, 0, this.width, 30, KeiTheme.headerTop(), KeiTheme.headerBottom());
         graphics.fill(sidebarW, 30, sidebarW + 1, this.height, KeiTheme.border());
-        graphics.fill(rightStart - 1, 30, rightStart, this.height, KeiTheme.border());
+        if (rightStart > 0) {
+            graphics.fill(rightStart - 1, 30, rightStart, this.height, KeiTheme.border());
+        }
+        if (!sidebarCollapsed) {
+            int rx = railX();
+            if (rx > 0) {
+                graphics.fill(rx - 1, 30, rx, this.height, KeiTheme.border());
+            }
+        }
         graphics.fill(0, 29, this.width, 30, accent());
 
         graphics.blit(HALO_ICON, 10, 5, 0, 0, HALO_SIZE, HALO_SIZE, HALO_SIZE, HALO_SIZE);
@@ -256,7 +347,27 @@ public final class KeiScreen extends Screen {
             case "play" -> KeiTheme.success();
             default -> KeiTheme.info();
         };
-        drawText(graphics, meta, Math.max(80, statusX - textWidth(meta) - 14), 11, metaColor, true);
+        int metaX = Math.max(80, statusX - textWidth(meta) - 14);
+        drawText(graphics, meta, metaX, 11, metaColor, true);
+        headerAllowAllX = -1;
+        headerAllowAllW = 0;
+        if (controller != null && controller.isSessionAllowAll()) {
+            String chip = I18n.get("kei.header.allow_all_active");
+            int chipW = textWidth(chip) + 10;
+            int chipH = 16;
+            int chipX = HEADER_TITLE_X + textWidth("KEI OS") + 12;
+            int chipY = 7;
+            if (chipX + chipW <= metaX - 6) {
+                boolean hovered = mouseX >= chipX && mouseX <= chipX + chipW
+                        && mouseY >= chipY && mouseY <= chipY + chipH;
+                KeiButton.draw(graphics, this.font, chipX, chipY, chipW, chipH,
+                        KeiAppearance.literal(chip), KeiButton.Variant.OPTION, true, hovered, false, true, false);
+                headerAllowAllX = chipX;
+                headerAllowAllY = chipY;
+                headerAllowAllW = chipW;
+                headerAllowAllH = chipH;
+            }
+        }
 
         renderSidebar(graphics, mouseX, mouseY);
         renderChat(graphics);
@@ -346,8 +457,59 @@ public final class KeiScreen extends Screen {
         if (controller == null) {
             return;
         }
+        List<ChatLine> lines = new ArrayList<>(messageLines(controller.messages()));
+        if (controller.isRunning()) {
+            String status = I18n.get("kei.chat.activity", localizedStatus());
+            for (FormattedCharSequence sequence : KeiAppearance.split(this.font, status, Math.max(60, chatW - 20))) {
+                lines.add(new ChatLine(sequence, accent()));
+            }
+        }
+        if (lines.isEmpty()) {
+            String hint = I18n.get("kei.chat.empty_hint");
+            for (FormattedCharSequence sequence : KeiAppearance.split(this.font, hint, Math.max(60, chatW - 20))) {
+                lines.add(new ChatLine(sequence, KeiTheme.textMuted()));
+            }
+        }
+        int clipBottom = chatBottom;
+        KeiChatController.ConfirmationPrompt pending = controller.pendingConfirmation();
+        if (pending != null) {
+            int cardTop = confirmationCardLayout(pending).cardY();
+            clipBottom = Math.min(chatBottom, Math.max(chatY + lineHeight(), cardTop - 4));
+        }
+        int visible = Math.max(1, (clipBottom - chatY) / lineHeight());
+        int max = Math.max(0, lines.size() - visible);
+        maxScroll = max;
+        scrollOffset = Math.max(0, Math.min(scrollOffset, max));
+        int start = Math.max(0, lines.size() - visible - scrollOffset);
+        int end = Math.min(lines.size(), start + visible);
+        graphics.enableScissor(chatX, chatY, chatX + chatW, clipBottom);
+        int y = chatY + 2;
+        for (int i = start; i < end; i++) {
+            ChatLine line = lines.get(i);
+            if (line.table() != null) {
+                drawTableLine(graphics, line.table(), chatX + 4, y);
+            } else if (line.sequence() != null) {
+                KeiAppearance.drawSequence(graphics, this.font, line.sequence(), chatX + 4, y, line.color());
+            }
+            y += lineHeight();
+        }
+        graphics.disableScissor();
+        if (maxScroll > 0) {
+            int trackTop = chatY + 4;
+            int trackH = Math.max(20, clipBottom - trackTop - 4);
+            int barH = Math.max(12, trackH * visible / Math.max(1, lines.size()));
+            int barY = trackTop + (int) ((long) (trackH - barH) * (maxScroll - scrollOffset) / Math.max(1, maxScroll));
+            graphics.fill(chatX + chatW - 4, barY, chatX + chatW - 1, barY + barH, accent());
+        }
+    }
+
+    private List<ChatLine> messageLines(List<SessionMessage> messages) {
+        long signature = chatSignature(messages);
+        if (chatCacheValid && cachedChatSignature == signature) {
+            return cachedMessageLines;
+        }
         List<ChatLine> lines = new ArrayList<>();
-        for (SessionMessage message : controller.messages()) {
+        for (SessionMessage message : messages) {
             String prefix;
             int color;
             boolean tool;
@@ -432,49 +594,26 @@ public final class KeiScreen extends Screen {
             }
             lines.add(new ChatLine(null, color));
         }
-        if (controller.isRunning()) {
-            String status = I18n.get("kei.chat.activity", localizedStatus());
-            for (FormattedCharSequence sequence : KeiAppearance.split(this.font, status, Math.max(60, chatW - 20))) {
-                lines.add(new ChatLine(sequence, accent()));
-            }
+        cachedMessageLines = List.copyOf(lines);
+        cachedChatSignature = signature;
+        chatCacheValid = true;
+        return cachedMessageLines;
+    }
+
+    private long chatSignature(List<SessionMessage> messages) {
+        long hash = 17;
+        hash = hash * 31 + chatW;
+        hash = hash * 31 + lineHeight();
+        hash = hash * 31 + accent();
+        hash = hash * 31 + KeiAppearance.fontId().hashCode();
+        ChatSession current = controller == null ? null : controller.currentSession();
+        hash = hash * 31 + (current == null || current.id() == null ? 0 : current.id().hashCode());
+        hash = hash * 31 + messages.size();
+        for (SessionMessage message : messages) {
+            hash = hash * 31 + (message.role() == null ? 0 : message.role().hashCode());
+            hash = hash * 31 + (message.content() == null ? 0 : message.content().hashCode());
         }
-        if (lines.isEmpty()) {
-            String hint = I18n.get("kei.chat.empty_hint");
-            for (FormattedCharSequence sequence : KeiAppearance.split(this.font, hint, Math.max(60, chatW - 20))) {
-                lines.add(new ChatLine(sequence, KeiTheme.textMuted()));
-            }
-        }
-        int clipBottom = chatBottom;
-        KeiChatController.ConfirmationPrompt pending = controller.pendingConfirmation();
-        if (pending != null) {
-            int cardTop = confirmationCardLayout(pending).cardY();
-            clipBottom = Math.min(chatBottom, Math.max(chatY + lineHeight(), cardTop - 4));
-        }
-        int visible = Math.max(1, (clipBottom - chatY) / lineHeight());
-        int max = Math.max(0, lines.size() - visible);
-        maxScroll = max;
-        scrollOffset = Math.max(0, Math.min(scrollOffset, max));
-        int start = Math.max(0, lines.size() - visible - scrollOffset);
-        int end = Math.min(lines.size(), start + visible);
-        graphics.enableScissor(chatX, chatY, chatX + chatW, clipBottom);
-        int y = chatY + 2;
-        for (int i = start; i < end; i++) {
-            ChatLine line = lines.get(i);
-            if (line.table() != null) {
-                drawTableLine(graphics, line.table(), chatX + 4, y);
-            } else if (line.sequence() != null) {
-                KeiAppearance.drawSequence(graphics, this.font, line.sequence(), chatX + 4, y, line.color());
-            }
-            y += lineHeight();
-        }
-        graphics.disableScissor();
-        if (maxScroll > 0) {
-            int trackTop = chatY + 4;
-            int trackH = Math.max(20, clipBottom - trackTop - 4);
-            int barH = Math.max(12, trackH * visible / Math.max(1, lines.size()));
-            int barY = trackTop + (int) ((long) (trackH - barH) * (maxScroll - scrollOffset) / Math.max(1, maxScroll));
-            graphics.fill(chatX + chatW - 4, barY, chatX + chatW - 1, barY + barH, accent());
-        }
+        return hash;
     }
 
     private void appendTableLines(List<ChatLine> lines, MarkdownRenderer.Table table, int wrapWidth) {
@@ -493,20 +632,17 @@ public final class KeiScreen extends Screen {
         }
         int tableWidth = Math.max(60, wrapWidth);
         int[] contentWidths = MarkdownTableLayout.columnContentWidths(natural, tableWidth);
+        int padding = MarkdownTableLayout.paddingX(columns, tableWidth);
         int[] columnX = new int[columns];
-        int cursor = MarkdownTableLayout.BORDER + MarkdownTableLayout.CELL_PADDING_X;
+        int cursor = MarkdownTableLayout.BORDER + padding;
         for (int i = 0; i < columns; i++) {
             columnX[i] = cursor;
-            cursor += contentWidths[i] + MarkdownTableLayout.CELL_PADDING_X * 2;
+            cursor += contentWidths[i] + padding * 2;
         }
-        int totalRows = 1 + table.rows().size();
         appendTableRow(lines, table.headers(), table.alignments(), contentWidths, columnX,
-                tableWidth, true, totalRows == 1);
-        int rowIndex = 1;
+                tableWidth, true);
         for (List<List<MarkdownRenderer.StyleSpan>> row : table.rows()) {
-            appendTableRow(lines, row, table.alignments(), contentWidths, columnX,
-                    tableWidth, false, rowIndex == totalRows - 1);
-            rowIndex++;
+            appendTableRow(lines, row, table.alignments(), contentWidths, columnX, tableWidth, false);
         }
     }
 
@@ -522,7 +658,7 @@ public final class KeiScreen extends Screen {
 
     private void appendTableRow(List<ChatLine> lines, List<List<MarkdownRenderer.StyleSpan>> cells,
                                 List<MarkdownRenderer.Alignment> alignments, int[] contentWidths,
-                                int[] columnX, int tableWidth, boolean header, boolean lastRow) {
+                                int[] columnX, int tableWidth, boolean header) {
         int columns = contentWidths.length;
         List<List<FormattedCharSequence>> cellLines = new ArrayList<>();
         int rowHeight = 1;
@@ -554,7 +690,7 @@ public final class KeiScreen extends Screen {
                 lineCells.add(new TableCellText(sequence, columnX[i] + offset));
             }
             lines.add(new ChatLine(new TableVisualLine(tableWidth, header, visual == 0,
-                    visual == rowHeight - 1, lastRow, List.copyOf(lineCells))));
+                    visual == rowHeight - 1, List.copyOf(lineCells))));
         }
     }
 
@@ -611,15 +747,22 @@ public final class KeiScreen extends Screen {
     }
 
     private void renderRightSidebar(GuiGraphics graphics, int mouseX, int mouseY) {
-        int rightStart = this.width - rightSidebarW;
-        if (rightStart <= 0) {
+        sectionHits.clear();
+        railHits.clear();
+        if (sidebarCollapsed) {
+            renderRail(graphics, mouseX, mouseY);
+            return;
+        }
+        int contentStart = rightPanelX();
+        if (contentStart <= 0) {
+            renderRail(graphics, mouseX, mouseY);
             return;
         }
         KeiSidebarCollector.Snapshot snapshot = sidebarCollector.sample();
         KeiMetricsTracker.TurnStats stats = controller == null ? null : controller.metrics();
-        sectionHits.clear();
-        graphics.enableScissor(rightStart, 31, this.width, this.height - 4);
-        int cardX = rightStart + 4;
+        int contentEnd = railX();
+        graphics.enableScissor(contentStart, 31, contentEnd, this.height - 4);
+        int cardX = contentStart + 4;
         int cardW = Math.max(60, rightSidebarW - 8);
         int textW = Math.max(32, cardW - 14);
         int y = 36;
@@ -632,6 +775,33 @@ public final class KeiScreen extends Screen {
         y = renderCard(graphics, 2, cardX, y, cardW, I18n.get("kei.sidebar.system"), accent(),
                 systemExpanded, buildSystemLines(snapshot.system(), textW), mouseX, mouseY);
         graphics.disableScissor();
+        renderRail(graphics, mouseX, mouseY);
+    }
+
+    private void renderRail(GuiGraphics graphics, int mouseX, int mouseY) {
+        int rail = railX();
+        int bx = rail + (RIGHT_RAIL_W - RAIL_BUTTON_W) / 2;
+        int by = RAIL_START_Y;
+        drawRailButton(graphics, mouseX, mouseY, bx, by, sidebarCollapsed ? "<" : ">",
+                KeiButton.Variant.SECONDARY, false, 0);
+        by += RAIL_BUTTON_H + RAIL_BUTTON_GAP;
+        drawRailButton(graphics, mouseX, mouseY, bx, by, "1",
+                KeiButton.Variant.OPTION, !sidebarCollapsed && statusExpanded, 1);
+        by += RAIL_BUTTON_H + RAIL_BUTTON_GAP;
+        drawRailButton(graphics, mouseX, mouseY, bx, by, "2",
+                KeiButton.Variant.OPTION, !sidebarCollapsed && playerExpanded, 2);
+        by += RAIL_BUTTON_H + RAIL_BUTTON_GAP;
+        drawRailButton(graphics, mouseX, mouseY, bx, by, "3",
+                KeiButton.Variant.OPTION, !sidebarCollapsed && systemExpanded, 3);
+    }
+
+    private void drawRailButton(GuiGraphics graphics, int mouseX, int mouseY, int x, int y, String label,
+                                KeiButton.Variant variant, boolean selected, int action) {
+        boolean hovered = mouseX >= x && mouseX <= x + RAIL_BUTTON_W
+                && mouseY >= y && mouseY <= y + RAIL_BUTTON_H;
+        KeiButton.draw(graphics, this.font, x, y, RAIL_BUTTON_W, RAIL_BUTTON_H,
+                KeiAppearance.literal(label), variant, selected, hovered, false, true, false);
+        railHits.add(new RailHit(x, y, RAIL_BUTTON_W, RAIL_BUTTON_H, action));
     }
 
     private int renderCard(GuiGraphics graphics, int section, int x, int y, int w, String title, int accent,
@@ -1023,7 +1193,20 @@ public final class KeiScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && controller != null && headerAllowAllX >= 0
+                && mouseX >= headerAllowAllX && mouseX <= headerAllowAllX + headerAllowAllW
+                && mouseY >= headerAllowAllY && mouseY <= headerAllowAllY + headerAllowAllH) {
+            controller.clearSessionApprovals();
+            return true;
+        }
         if (button == 0) {
+            for (RailHit hit : railHits) {
+                if (mouseX >= hit.x() && mouseX <= hit.x() + hit.w()
+                        && mouseY >= hit.y() && mouseY <= hit.y() + hit.h()) {
+                    handleRailClick(hit.action());
+                    return true;
+                }
+            }
             for (SectionHit hit : sectionHits) {
                 if (mouseX >= hit.x() && mouseX <= hit.x() + hit.w()
                         && mouseY >= hit.y() && mouseY <= hit.y() + hit.h()) {
@@ -1043,6 +1226,19 @@ public final class KeiScreen extends Screen {
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    private void handleRailClick(int action) {
+        if (action == 0) {
+            toggleSidebarCollapsed();
+        } else if (sidebarCollapsed) {
+            sidebarCollapsed = false;
+            setSectionExpanded(action, true);
+            recalculateLayout();
+            layoutChatControls();
+        } else {
+            toggleSection(action - 1);
+        }
     }
 
     @Override

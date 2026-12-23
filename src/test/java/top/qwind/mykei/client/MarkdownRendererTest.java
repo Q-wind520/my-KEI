@@ -129,4 +129,45 @@ class MarkdownRendererTest {
         MarkdownRenderer.Line pipeParagraph = assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(5));
         assertTrue(text(pipeParagraph).contains("a | b"));
     }
+
+    @Test
+    void tablesStopAtOtherBlocksOrAnotherTable() {
+        String md = """
+                | A | B |
+                |---|---|
+                | 1 | 2 |
+                ## H | 3
+                > quote | 4
+                - item | 5
+                | C | D |
+                |---|---|
+                | 3 | 4 |""";
+        List<MarkdownRenderer.Block> blocks = MarkdownRenderer.parse(md);
+        assertEquals(5, blocks.size());
+        assertInstanceOf(MarkdownRenderer.Table.class, blocks.get(0));
+        assertEquals("H | 3", text(assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(1))));
+        assertTrue(text(assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(2))).startsWith("│ "));
+        assertTrue(text(assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(3))).startsWith("• "));
+        MarkdownRenderer.Table second = assertInstanceOf(MarkdownRenderer.Table.class, blocks.get(4));
+        assertEquals("C", cellText(second.headers().get(0)));
+    }
+
+    @Test
+    void handlesBackslashAndPipeEscapingInTableRows() {
+        MarkdownRenderer.Table twoBackslashes = assertInstanceOf(MarkdownRenderer.Table.class,
+                MarkdownRenderer.parse("| A \\\\| B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |").get(0));
+        assertEquals(3, twoBackslashes.headers().size());
+        assertEquals("A \\", cellText(twoBackslashes.headers().get(0)));
+        assertEquals("B", cellText(twoBackslashes.headers().get(1)));
+
+        MarkdownRenderer.Table oneBackslash = assertInstanceOf(MarkdownRenderer.Table.class,
+                MarkdownRenderer.parse("| A \\| B | C |\n| --- | --- |\n| 1 | 2 |").get(0));
+        assertEquals(2, oneBackslash.headers().size());
+        assertEquals("A | B", cellText(oneBackslash.headers().get(0)));
+        assertEquals("C", cellText(oneBackslash.headers().get(1)));
+
+        MarkdownRenderer.Table trailing = assertInstanceOf(MarkdownRenderer.Table.class,
+                MarkdownRenderer.parse("| A | B \\|\n| --- | --- |").get(0));
+        assertEquals("B |", cellText(trailing.headers().get(1)));
+    }
 }

@@ -163,5 +163,6 @@
   "kei.settings.toggle.on": "开启",
   "kei.settings.toggle.off": "关闭",
   "kei.button.allow_all": "全部接受",
-  "kei.button.allow_all_short": "全部"
+  "kei.button.allow_all_short": "全部",
+  "kei.header.allow_all_active": "全部接受 ×"
 }

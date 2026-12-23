@@ -7,13 +7,25 @@ final class MarkdownTableLayout {
     private MarkdownTableLayout() {
     }
 
+    static int paddingX(int columnCount, int availableWidth) {
+        if (columnCount <= 0) {
+            return CELL_PADDING_X;
+        }
+        int padding = CELL_PADDING_X;
+        while (padding > 0 && availableWidth - BORDER * 2 - columnCount * padding * 2 < columnCount) {
+            padding--;
+        }
+        return padding;
+    }
+
     static int[] columnContentWidths(int[] naturalWidths, int availableWidth) {
         if (naturalWidths == null || naturalWidths.length == 0) {
             return new int[0];
         }
         int count = naturalWidths.length;
         int available = Math.max(1, availableWidth);
-        int overhead = BORDER * 2 + count * CELL_PADDING_X * 2;
+        int padding = paddingX(count, available);
+        int overhead = BORDER * 2 + count * padding * 2;
         int inner = Math.max(count, available - overhead);
         int minWidth = Math.max(1, Math.min(12, inner / (count * 2)));
         int remaining = Math.max(0, inner - minWidth * count);

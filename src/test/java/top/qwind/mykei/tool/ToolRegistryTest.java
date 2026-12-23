@@ -447,7 +447,7 @@ class ToolRegistryTest {
     }
 
     @Test
-    void allowAllSkipsAllFutureConfirmationsUntilSessionCleared(@TempDir Path dir) {
+    void allowAllSkipsAllFutureConfirmationsUntilSessionCleared(@TempDir Path dir) throws Exception {
         AtomicInteger confirmations = new AtomicInteger();
         ToolRegistry registry = new ToolRegistry(dir, (n, a, s) -> {
             confirmations.incrementAndGet();
@@ -467,12 +467,20 @@ class ToolRegistryTest {
         });
 
         assertTrue(registry.execute("op.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
+        assertEquals("prompted", JsonParser.parseString(lastAuditLine(dir)).getAsJsonObject()
+                .get("approval").getAsString());
+        assertTrue(registry.isSessionAllowAll());
         assertTrue(registry.execute("op.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
+        assertEquals("allow_all", JsonParser.parseString(lastAuditLine(dir)).getAsJsonObject()
+                .get("approval").getAsString());
         assertTrue(registry.execute("play.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
+        assertEquals("allow_all", JsonParser.parseString(lastAuditLine(dir)).getAsJsonObject()
+                .get("approval").getAsString());
         assertTrue(registry.execute("always.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
         assertEquals(1, confirmations.get());
 
         registry.clearSessionApprovals();
+        assertFalse(registry.isSessionAllowAll());
         assertTrue(registry.execute("op.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
         assertEquals(2, confirmations.get());
     }

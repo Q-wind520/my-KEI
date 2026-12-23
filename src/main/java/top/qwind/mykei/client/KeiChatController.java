@@ -164,6 +164,14 @@ public final class KeiChatController implements ConfirmationHandler {
         return pending == null ? null : new ConfirmationPrompt(pending.toolName, pending.summary, pending.allowSession);
     }
 
+    public boolean isSessionAllowAll() {
+        return registry.isSessionAllowAll();
+    }
+
+    public void clearSessionApprovals() {
+        registry.clearSessionApprovals();
+    }
+
     public void resolveConfirmation(ConfirmationResult decision) {
         CompletableFuture<ConfirmationResult> future;
         boolean allowSession;

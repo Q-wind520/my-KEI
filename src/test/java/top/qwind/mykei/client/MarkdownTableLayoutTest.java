@@ -37,4 +37,22 @@ class MarkdownTableLayoutTest {
         assertTrue(narrow[0] >= 1 && narrow[1] >= 1);
         assertEquals(60 - 2 - 2 * MarkdownTableLayout.CELL_PADDING_X * 2, narrow[0] + narrow[1]);
     }
+
+    @Test
+    void reducesPaddingWhenAvailableWidthCannotFitNormalPadding() {
+        int columns = 9;
+        int available = 70;
+        int padding = MarkdownTableLayout.paddingX(columns, available);
+        assertTrue(padding < MarkdownTableLayout.CELL_PADDING_X);
+        int[] widths = MarkdownTableLayout.columnContentWidths(new int[columns], available);
+        assertEquals(available - MarkdownTableLayout.BORDER * 2 - columns * padding * 2,
+                Arrays.stream(widths).sum());
+
+        int[] wide = MarkdownTableLayout.columnContentWidths(new int[20], 60);
+        assertEquals(0, MarkdownTableLayout.paddingX(20, 60));
+        assertEquals(60 - MarkdownTableLayout.BORDER * 2, Arrays.stream(wide).sum());
+        for (int width : wide) {
+            assertTrue(width >= 1);
+        }
+    }
 }
