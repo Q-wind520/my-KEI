@@ -145,6 +145,41 @@ class BasicGameToolsTest {
     }
 
     @Test
+    void playerInventoryMergesStorageMetadataAndFallsBackOnFailure() throws Exception {
+        FakeQueries q = queries();
+        StorageToolsTest.FakeStorage storage = new StorageToolsTest.FakeStorage();
+        JsonObject list = new JsonObject();
+        JsonArray storages = new JsonArray();
+        JsonObject backpack = new JsonObject();
+        backpack.addProperty("id", "backpack:inventory:37");
+        storages.add(backpack);
+        list.add("storages", storages);
+        JsonArray curios = new JsonArray();
+        JsonObject equipped = new JsonObject();
+        equipped.addProperty("slot", "back");
+        curios.add(equipped);
+        list.add("curios", curios);
+        storage.result = list;
+
+        ToolResult merged = new PlayerInventoryTool(q, storage).execute(new JsonObject());
+        assertTrue(merged.ok(), merged.error());
+        JsonObject data = merged.data().getAsJsonObject();
+        assertEquals("minecraft:iron_pickaxe", data.get("selected").getAsString());
+        assertEquals("backpack:inventory:37",
+                data.getAsJsonArray("storages").get(0).getAsJsonObject().get("id").getAsString());
+        assertEquals("back", data.getAsJsonArray("curios").get(0).getAsJsonObject().get("slot").getAsString());
+        assertEquals(java.util.List.of("list"), storage.calls);
+
+        storage.failure = new IllegalStateException("storage unavailable");
+        ToolResult fallback = new PlayerInventoryTool(q, storage).execute(new JsonObject());
+        assertTrue(fallback.ok(), fallback.error());
+        JsonObject fallbackData = fallback.data().getAsJsonObject();
+        assertEquals("minecraft:iron_pickaxe", fallbackData.get("selected").getAsString());
+        assertFalse(fallbackData.has("storages"));
+        assertFalse(fallbackData.has("curios"));
+    }
+
+    @Test
     void settingsGetPagesCatalogAndKeepsValidJsonUnderDefaultLimit() throws Exception {
         FakeQueries q = queries();
         JsonObject settings = new JsonObject();
