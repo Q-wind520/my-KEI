@@ -12,6 +12,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import org.lwjgl.glfw.GLFW;
 import top.qwind.mykei.config.KeiConfig;
@@ -42,6 +43,9 @@ public final class KeiScreen extends Screen {
     private static final int INFO_PURPLE = 0xFFD7A6FF;
     private static final int INFO_RED = 0xFFFF8C8C;
     private static final int ROW_H = 22;
+    private static final ResourceLocation HALO_ICON = new ResourceLocation("mykei", "textures/gui/kei_halo.png");
+    private static final int HALO_SIZE = 20;
+    private static final int HEADER_TITLE_X = 36;
 
     private static boolean statusExpanded = true;
     private static boolean playerExpanded = true;
@@ -195,7 +199,8 @@ public final class KeiScreen extends Screen {
         graphics.fill(rightStart - 1, 30, rightStart, this.height, COLOR_BORDER);
         graphics.fill(0, 29, this.width, 30, accent());
 
-        drawText(graphics, "KEI OS", 10, 11, accent(), true);
+        graphics.blit(HALO_ICON, 10, 5, 0, 0, HALO_SIZE, HALO_SIZE, HALO_SIZE, HALO_SIZE);
+        drawText(graphics, "KEI OS", HEADER_TITLE_X, 11, accent(), true);
         String status = "● " + localizedStatus();
         int statusColor = controller != null && controller.isRunning() ? accent() : COLOR_MUTED;
         int statusX = this.width - textWidth(status) - 10;
