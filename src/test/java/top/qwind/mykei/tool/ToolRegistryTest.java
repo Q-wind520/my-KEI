@@ -476,4 +476,25 @@ class ToolRegistryTest {
         assertTrue(registry.execute("op.tool", new JsonObject(), PermissionLevel.OPERATOR).ok());
         assertEquals(2, confirmations.get());
     }
+
+    @Test
+    void operatorAlwaysConfirmToolStillHidesSessionApproval(@TempDir Path dir) {
+        AtomicBoolean allowSessionSeen = new AtomicBoolean(true);
+        ToolRegistry registry = new ToolRegistry(dir, new ConfirmationHandler() {
+            @Override
+            public CompletableFuture<ConfirmationResult> confirm(String toolName, JsonObject args, String summary) {
+                return confirm(toolName, args, summary, true);
+            }
+            @Override
+            public CompletableFuture<ConfirmationResult> confirm(String toolName, JsonObject args, String summary,
+                                                                 boolean allowSession) {
+                allowSessionSeen.set(allowSession);
+                return CompletableFuture.completedFuture(ConfirmationResult.ALLOW_ONCE);
+            }
+        }, 8000);
+        registry.register(policyTool("op.always", PermissionLevel.OPERATOR, false, true, null,
+                args -> ToolResult.ok(new JsonPrimitive("ok"))));
+        assertTrue(registry.execute("op.always", new JsonObject(), PermissionLevel.OPERATOR).ok());
+        assertFalse(allowSessionSeen.get());
+    }
 }

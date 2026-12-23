@@ -129,7 +129,7 @@ public final class ToolRegistry {
                 boolean operatorTool = tool.permission() == PermissionLevel.OPERATOR;
                 boolean needed = needsConfirmation(mode, operatorTool, tool.name());
                 if (needed) {
-                    boolean allowSession = !(mode == ConfirmationMode.MUTATING && operatorTool);
+                    boolean allowSession = !operatorTool;
                     decision = askConfirmation(tool, safeArgs, preview, allowSession);
                     confirmed = decision != ConfirmationResult.DENY;
                     if (decision == ConfirmationResult.ALLOW_ALL) {

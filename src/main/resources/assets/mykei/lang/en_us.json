@@ -162,5 +162,6 @@
   "kei.settings.permissions.confirm_label": "Confirm write actions",
   "kei.settings.toggle.on": "On",
   "kei.settings.toggle.off": "Off",
-  "kei.button.allow_all": "Accept all"
+  "kei.button.allow_all": "Accept all",
+  "kei.button.allow_all_short": "All"
 }

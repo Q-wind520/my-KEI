@@ -147,15 +147,15 @@ public final class KeiScreen extends Screen {
         int row1 = ConfirmationCardLayout.buttonRow1Y(this.height);
         int row2 = ConfirmationCardLayout.buttonRow2Y(this.height);
         this.allowOnceButton = this.addRenderableWidget(new KeiButton(buttonX, row1, half, 20,
-                KeiAppearance.translatable("kei.button.allow_once"),
+                confirmationLabel("kei.button.allow_once", "kei.button.once", half, KeiButton.Variant.PRIMARY),
                 b -> controller.resolveConfirmation(ConfirmationResult.ALLOW_ONCE),
                 KeiButton.Variant.PRIMARY));
         this.allowSessionButton = this.addRenderableWidget(new KeiButton(buttonX, row1, half, 20,
-                KeiAppearance.translatable("kei.button.allow_session"),
+                confirmationLabel("kei.button.allow_session", "kei.button.session", half, KeiButton.Variant.SECONDARY),
                 b -> controller.resolveConfirmation(ConfirmationResult.ALLOW_SESSION),
                 KeiButton.Variant.SECONDARY));
         this.allowAllButton = this.addRenderableWidget(new KeiButton(buttonX, row2, half, 20,
-                KeiAppearance.translatable("kei.button.allow_all"),
+                confirmationLabel("kei.button.allow_all", "kei.button.allow_all_short", half, KeiButton.Variant.SECONDARY),
                 b -> controller.resolveConfirmation(ConfirmationResult.ALLOW_ALL),
                 KeiButton.Variant.SECONDARY));
         this.denyButton = this.addRenderableWidget(new KeiButton(buttonX, row2, half, 20,
@@ -167,6 +167,15 @@ public final class KeiScreen extends Screen {
         allowSessionButton.visible = false;
         allowAllButton.visible = false;
         denyButton.visible = false;
+    }
+
+    private Component confirmationLabel(String fullKey, String shortKey, int width, KeiButton.Variant variant) {
+        String full = I18n.get(fullKey);
+        String shortText = I18n.get(shortKey);
+        int budget = KeiButton.textWidthBudget(width, ConfirmationCardLayout.BUTTON_H, variant);
+        String chosen = KeiLabelFit.choose(full, shortText,
+                KeiAppearance.textWidth(this.font, full), KeiAppearance.textWidth(this.font, shortText), budget);
+        return KeiAppearance.literal(chosen);
     }
 
     private void layoutConfirmationButtons(boolean allowSession) {

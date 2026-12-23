@@ -166,13 +166,17 @@ public class KeiButton extends Button {
         }
 
         String text = label == null ? "" : label.getString();
-        int padding = w < 48 || h <= 18 ? 2 : (v == Variant.TAB || v == Variant.GHOST ? 4 : 6);
-        int maxTextWidth = Math.max(1, w - padding * 2);
+        int maxTextWidth = textWidthBudget(w, h, v);
         text = truncate(font, text, maxTextWidth);
         int textWidth = KeiAppearance.textWidth(font, text);
         int textX = x + Math.max(1, (w - textWidth) / 2);
         int textY = y + Math.max(1, (h - KeiAppearance.lineHeight()) / 2);
         KeiAppearance.draw(graphics, font, text, textX, textY, textColor, true);
+    }
+
+    public static int textWidthBudget(int w, int h, Variant variant) {
+        int padding = w < 48 || h <= 18 ? 2 : (h <= 20 || variant == Variant.TAB || variant == Variant.GHOST ? 4 : 6);
+        return Math.max(1, w - padding * 2);
     }
 
     private static String truncate(Font font, String text, int maxWidth) {
