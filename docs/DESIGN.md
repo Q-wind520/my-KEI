@@ -100,7 +100,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
   - 输入框（支持多行、Enter 发送、Shift+Enter 换行）
   - 会话管理：新建、切换、删除会话；显示会话列表与当前会话标题；对话持久化到 `mykei/chats/`（会话重命名尚未实现）
   - 状态栏/顶栏：模型、权限等级、当前会话状态（如思考中/确认中/停止）；侧栏显示 token、轮次与玩家/系统资源统计
-  - 设置页（已实现，`KeiSettingsScreen`，侧栏“设置”按钮进入）：API（DeepSeek 预设只需填 Key；OpenAI 兼容格式填写 URL/Key/模型，保存后立即生效无需重启）、权限（observe/play/operator 三档，operator 警告，写操作确认开关；保存后立即生效）、主题颜色（8 个预设色 + `#RRGGBB` 自定义色）、界面不透明度滑条（`uiOpacity` 40–100%，仅缩放表面填充 alpha，文字/边框/accent 保持不透明）、字体尺寸（85/100/115/130%）、自定义字体（默认 Minecraft / 模组内置 Droid Sans Fallback 中文平滑字体；也可继续用资源包覆盖全局默认字体）、关于与赞助（Ko-fi `ko-fi.com/qwqwind520` 与 GitHub 链接）；标签页/单选/开关使用自绘 TAB/OPTION/`KeiSwitch` 控件，不再使用 `●/○` 文字前缀
+  - 设置页（已实现，`KeiSettingsScreen`，侧栏“设置”按钮进入）：API（DeepSeek 预设只需填 Key；OpenAI 兼容格式填写 URL/Key/模型，保存后立即生效无需重启）、权限（observe/play/operator 三档，operator 警告，写操作确认开关；保存后立即生效）、主题颜色（8 个预设色 + `#RRGGBB` 自定义色）、界面不透明度滑条（`uiOpacity` 40–100%，仅缩放表面填充 alpha，文字/边框/accent 保持不透明）、字体尺寸（85/100/115/130%）、自定义字体（默认 Minecraft / 模组内置 Droid Sans Fallback 中文平滑字体；也可继续用资源包覆盖全局默认字体）、关于与赞助（Ko-fi `ko-fi.com/qwqwind520` 与 GitHub 链接）；标签页/单选/开关使用自绘 TAB/OPTION/`KeiSwitch` 控件，不再使用 `●/○` 文字前缀；设置页内容区由 `KeiSettingsLayout` 计算，小窗口下支持滚轮滚动，底部返回按钮与状态提示固定不重叠
   - 权限确认卡片：工具名、参数 diff、允许一次/本次会话允许/拒绝（operator 级工具不显示“本次会话允许”）
   - 停止：`/kei stop` 命令、UI 停止按钮；动作进行中按 `Esc`/关闭 KEI OS 或真实键鼠输入可取消（独立紧急停止快捷键尚未实现）
 - **Agent 看不到自己的 UI**：
@@ -316,5 +316,5 @@ Java 包名已确认为 `top.qwind.mykei`；当前没有 `script/` 与 `integrat
 | 回退层（Plan 3） | 已实现（2026-12-22）：确认覆盖层（不替换目标界面、拦截输入/吞掉 release）、结构化 `gui.screen`、`screen.screenshot(include_screen)`、`input.mouse_move/click/key/scroll/text`、`FallbackSession` 自动恢复；整分支审查发现的取消/确认/可见性/分页/HUD/长确认卡/隐藏面等问题已修复并补测 |
 | 实测补齐（2026-12-22） | 修正确认策略（play 工具在 operator 下也可会话允许；operator 工具仍逐次确认）、`maxToolRounds` 默认 32、`command.run` 批量命令、`player.move_to/look_at/rotate`、`block.use_many`、`container.take_all/put_all`；210 单测通过 |
 | 测试精简（2026-12-23） | 删除 7 个低价值/重复用例（元数据与 schema、默认值、纯格式化/字符串辅助、与现有测试重复的集成/兼容覆盖），将最大命令长度边界并入 `CommandRunToolTest`；210 单测通过 |
-| 外观改造（2026-12-23） | 原创 SVG 光环图标接入模组列表/README/KEI OS 顶栏；`KeiTheme` token + 自绘控件层（按钮/输入框/选项卡/开关/滑条）替换原版控件，新增 `uiOpacity`（40–100，默认 100）设置；213 单测通过 |
-| 当前阶段 | M0–M2 核心 + 全能三阶段 + 实测后 play 能力补齐（移动/视角/批量操作/确认策略）+ 暗色终端 UI 控件统一已实现并通过 213 个单测；标签 `v2.0.ef08419` 已推送；后续待人工复测新工具与新 UI、Monifactory 兼容性冒烟与发布状态确认 |
+| 外观改造（2026-12-23） | 原创 SVG 光环图标接入模组列表/README/KEI OS 顶栏；`KeiTheme` token + 自绘控件层（按钮/输入框/选项卡/开关/滑条）替换原版控件，新增 `uiOpacity`（40–100，默认 100）设置；216 单测通过 |
+| 当前阶段 | M0–M2 核心 + 全能三阶段 + 实测后 play 能力补齐（移动/视角/批量操作/确认策略）+ 暗色终端 UI 控件统一已实现并通过 216 个单测；标签 `v2.0.ef08419` 已推送；后续待人工复测新工具与新 UI、Monifactory 兼容性冒烟与发布状态确认 |

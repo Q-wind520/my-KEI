@@ -1,6 +1,7 @@
 package top.qwind.mykei.client;
 
 import java.util.function.IntConsumer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -73,6 +74,14 @@ public class KeiSlider extends AbstractWidget {
     protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         if (getWidth() <= 0 || getHeight() <= 0) {
             return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        boolean screenDragging = minecraft != null && minecraft.screen != null && minecraft.screen.isDragging();
+        if (dragging && !screenDragging) {
+            dragging = false;
+        }
+        if (!active) {
+            dragging = false;
         }
         int x = getX();
         int y = getY();

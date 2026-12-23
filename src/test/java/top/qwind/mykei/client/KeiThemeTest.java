@@ -20,6 +20,8 @@ class KeiThemeTest {
     void picksReadableOnAccentText() {
         assertEquals(0xFF1B1318, KeiTheme.onAccentFor(0xFFFDA1A0));
         assertEquals(0xFF1B1318, KeiTheme.onAccentFor(0xFF8FB8FF));
+        assertEquals(0xFF1B1318, KeiTheme.onAccentFor(0xFF909090));
+        assertEquals(0xFF1B1318, KeiTheme.onAccentFor(0xFFFF00FF));
         assertEquals(0xFFF8ECEE, KeiTheme.onAccentFor(0xFF1B2A5E));
         assertEquals(0xFFF8ECEE, KeiTheme.onAccentFor(0xFF000000));
     }

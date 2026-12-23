@@ -139,11 +139,28 @@ public final class KeiTheme {
     }
 
     public static int onAccentFor(int accentColor) {
-        int r = (accentColor >>> 16) & 0xFF;
-        int g = (accentColor >>> 8) & 0xFF;
-        int b = accentColor & 0xFF;
-        double luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
-        return luminance >= 0.58 ? ON_ACCENT_DARK : ON_ACCENT_LIGHT;
+        double accentLuminance = relativeLuminance(accentColor);
+        double darkContrast = contrastRatio(accentLuminance, relativeLuminance(ON_ACCENT_DARK));
+        double lightContrast = contrastRatio(accentLuminance, relativeLuminance(ON_ACCENT_LIGHT));
+        return darkContrast >= lightContrast ? ON_ACCENT_DARK : ON_ACCENT_LIGHT;
+    }
+
+    private static double relativeLuminance(int color) {
+        double r = linearChannel((color >>> 16) & 0xFF);
+        double g = linearChannel((color >>> 8) & 0xFF);
+        double b = linearChannel(color & 0xFF);
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+
+    private static double linearChannel(int value) {
+        double channel = value / 255.0;
+        return channel <= 0.03928 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+    }
+
+    private static double contrastRatio(double a, double b) {
+        double lighter = Math.max(a, b);
+        double darker = Math.min(a, b);
+        return (lighter + 0.05) / (darker + 0.05);
     }
 
     public static int success() {

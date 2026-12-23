@@ -12,8 +12,6 @@ public class KeiButton extends Button {
         PRIMARY, SECONDARY, DANGER, GHOST, TAB, OPTION
     }
 
-    private static final int FOCUS_BORDER = 0xFFFFFFFF;
-
     private final Variant variant;
     private boolean selected;
     private boolean pressed;
@@ -52,8 +50,16 @@ public class KeiButton extends Button {
 
     @Override
     protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        draw(graphics, Minecraft.getInstance().font, getX(), getY(), getWidth(), getHeight(), getMessage(),
-                variant, selected, active && isHovered(), active && pressed, active, isFocused());
+        Minecraft minecraft = Minecraft.getInstance();
+        boolean screenDragging = minecraft != null && minecraft.screen != null && minecraft.screen.isDragging();
+        if (pressed && (!screenDragging || !isHovered())) {
+            pressed = false;
+        }
+        if (!active) {
+            pressed = false;
+        }
+        draw(graphics, minecraft.font, getX(), getY(), getWidth(), getHeight(), getMessage(),
+                variant, selected, active && isHovered(), active && pressed && screenDragging, active, isFocused());
     }
 
     public static void draw(GuiGraphics graphics, Font font, int x, int y, int w, int h, Component label,
@@ -77,7 +83,7 @@ public class KeiButton extends Button {
                 } else {
                     fill = pressed ? KeiColors.mix(KeiTheme.accent(), 0xFF1B1318, 0.18)
                             : hovered ? KeiTheme.accentBright() : KeiTheme.accent();
-                    border = focused ? FOCUS_BORDER : KeiTheme.accentBright();
+                    border = focused ? KeiTheme.accentBright() : KeiTheme.accentBright();
                     textColor = KeiTheme.onAccentFor(fill);
                 }
             }
@@ -89,7 +95,7 @@ public class KeiButton extends Button {
                 } else {
                     fill = pressed ? KeiTheme.surfaceActive()
                             : hovered ? KeiTheme.surfaceHover() : KeiTheme.surface();
-                    border = focused ? FOCUS_BORDER : (hovered ? KeiTheme.accent() : KeiTheme.border());
+                    border = focused ? KeiTheme.accentBright() : (hovered ? KeiTheme.accent() : KeiTheme.border());
                     textColor = KeiTheme.text();
                 }
             }
@@ -102,7 +108,7 @@ public class KeiButton extends Button {
                     fill = pressed ? KeiTheme.withUiOpacity(KeiColors.mix(KeiTheme.danger(), 0xFF1B1318, 0.35))
                             : hovered ? KeiTheme.withUiOpacity(KeiColors.mix(KeiTheme.danger(), 0xFF1B1318, 0.22))
                             : KeiTheme.surface();
-                    border = focused ? FOCUS_BORDER : KeiTheme.danger();
+                    border = focused ? KeiTheme.accentBright() : KeiTheme.danger();
                     textColor = KeiTheme.danger();
                 }
             }
@@ -136,11 +142,11 @@ public class KeiButton extends Button {
                 } else if (selected) {
                     fill = pressed ? KeiTheme.withUiOpacity(KeiColors.mix(KeiTheme.accent(), 0xFF1B1318, 0.32))
                             : KeiTheme.selectedBg();
-                    border = focused ? FOCUS_BORDER : KeiTheme.accent();
+                    border = focused ? KeiTheme.accentBright() : KeiTheme.accent();
                     textColor = KeiTheme.accentBright();
                 } else {
                     fill = pressed ? KeiTheme.surfaceActive() : (hovered ? KeiTheme.surface() : KeiTheme.card());
-                    border = focused ? FOCUS_BORDER : (hovered ? KeiTheme.accent() : KeiTheme.border());
+                    border = focused ? KeiTheme.accentBright() : (hovered ? KeiTheme.accent() : KeiTheme.border());
                     textColor = hovered || focused ? KeiTheme.text() : KeiTheme.textMuted();
                 }
             }
@@ -160,7 +166,7 @@ public class KeiButton extends Button {
         }
 
         String text = label == null ? "" : label.getString();
-        int padding = w < 48 ? 2 : (v == Variant.TAB || v == Variant.GHOST ? 4 : 6);
+        int padding = w < 48 || h <= 18 ? 2 : (v == Variant.TAB || v == Variant.GHOST ? 4 : 6);
         int maxTextWidth = Math.max(1, w - padding * 2);
         text = truncate(font, text, maxTextWidth);
         int textWidth = KeiAppearance.textWidth(font, text);
