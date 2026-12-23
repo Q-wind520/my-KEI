@@ -182,5 +182,8 @@
   "kei.sidebar.system.card.cpu": "CPU",
   "kei.sidebar.system.card.gpu": "GPU",
   "kei.sidebar.system.card.memory": "内存",
-  "kei.sidebar.system.card.time": "现实时间"
+  "kei.sidebar.system.card.time": "现实时间",
+  "kei.code.copy": "复制",
+  "kei.code.copied": "已复制",
+  "kei.code.untitled": "代码"
 }

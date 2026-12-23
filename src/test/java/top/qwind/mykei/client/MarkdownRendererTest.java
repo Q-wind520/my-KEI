@@ -56,21 +56,60 @@ class MarkdownRendererTest {
                 ```
                 """;
         List<MarkdownRenderer.Block> blocks = MarkdownRenderer.parse(md);
-        List<MarkdownRenderer.Line> lines = blocks.stream().map(MarkdownRenderer.Line.class::cast).toList();
-        assertEquals("Title", text(lines.get(0)));
-        assertTrue(lines.get(0).spans().get(0).bold());
-        assertEquals(MarkdownRenderer.COLOR_H1, lines.get(0).spans().get(0).color());
-        assertEquals(MarkdownRenderer.COLOR_H2, lines.get(1).spans().get(0).color());
-        assertTrue(text(lines.get(2)).startsWith("• "));
-        assertTrue(find(lines.get(2).spans(), "item").bold());
-        assertTrue(text(lines.get(3)).startsWith("2. "));
-        assertTrue(text(lines.get(4)).startsWith("│ "));
-        assertTrue(lines.get(4).spans().get(1).italic());
-        assertTrue(text(lines.get(5)).length() >= 3);
-        assertEquals(MarkdownRenderer.COLOR_MUTED, lines.get(5).spans().get(0).color());
-        MarkdownRenderer.Line code = lines.get(6);
-        assertTrue(code.spans().get(0).code());
-        assertEquals("int x = 1;", text(code));
+        assertEquals(7, blocks.size());
+        MarkdownRenderer.Line h1 = assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(0));
+        MarkdownRenderer.Line h2 = assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(1));
+        MarkdownRenderer.Line bullet = assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(2));
+        MarkdownRenderer.Line ordered = assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(3));
+        MarkdownRenderer.Line quote = assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(4));
+        MarkdownRenderer.Line rule = assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(5));
+        assertEquals("Title", text(h1));
+        assertTrue(h1.spans().get(0).bold());
+        assertEquals(MarkdownRenderer.COLOR_H1, h1.spans().get(0).color());
+        assertEquals(MarkdownRenderer.COLOR_H2, h2.spans().get(0).color());
+        assertTrue(text(bullet).startsWith("• "));
+        assertTrue(find(bullet.spans(), "item").bold());
+        assertTrue(text(ordered).startsWith("2. "));
+        assertTrue(text(quote).startsWith("│ "));
+        assertTrue(quote.spans().get(1).italic());
+        assertTrue(text(rule).length() >= 3);
+        assertEquals(MarkdownRenderer.COLOR_MUTED, rule.spans().get(0).color());
+        MarkdownRenderer.CodeBlock code = assertInstanceOf(MarkdownRenderer.CodeBlock.class, blocks.get(6));
+        assertEquals("java", code.language());
+        assertEquals("int x = 1;", code.code());
+    }
+
+    @Test
+    void parsesFencedCodeBlockAsSingleRawBlock() {
+        String md = "before\n\n```python\nprint('hi')\n  if True:\n\n    pass\n```\nafter";
+        List<MarkdownRenderer.Block> blocks = MarkdownRenderer.parse(md);
+        assertEquals(4, blocks.size());
+        assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(0));
+        assertTrue(((MarkdownRenderer.Line) blocks.get(1)).blank());
+        MarkdownRenderer.CodeBlock code = assertInstanceOf(MarkdownRenderer.CodeBlock.class, blocks.get(2));
+        assertEquals("python", code.language());
+        assertEquals("print('hi')\n  if True:\n\n    pass", code.code());
+        MarkdownRenderer.Line after = assertInstanceOf(MarkdownRenderer.Line.class, blocks.get(3));
+        assertEquals("after", text(after));
+    }
+
+    @Test
+    void handlesEmptyAndUnclosedCodeFences() {
+        List<MarkdownRenderer.Block> empty = MarkdownRenderer.parse("```\n```");
+        assertEquals(1, empty.size());
+        MarkdownRenderer.CodeBlock emptyCode = assertInstanceOf(MarkdownRenderer.CodeBlock.class, empty.get(0));
+        assertEquals("", emptyCode.language());
+        assertEquals("", emptyCode.code());
+
+        List<MarkdownRenderer.Block> unclosed = MarkdownRenderer.parse("```json\n{\"a\": 1}\nsecond");
+        assertEquals(1, unclosed.size());
+        MarkdownRenderer.CodeBlock unclosedCode = assertInstanceOf(MarkdownRenderer.CodeBlock.class, unclosed.get(0));
+        assertEquals("json", unclosedCode.language());
+        assertEquals("{\"a\": 1}\nsecond", unclosedCode.code());
+
+        List<MarkdownRenderer.Block> escapedFence = MarkdownRenderer.parse("```\n```not-a-closing-fence?");
+        MarkdownRenderer.CodeBlock escaped = assertInstanceOf(MarkdownRenderer.CodeBlock.class, escapedFence.get(0));
+        assertEquals("```not-a-closing-fence?", escaped.code());
     }
 
     @Test

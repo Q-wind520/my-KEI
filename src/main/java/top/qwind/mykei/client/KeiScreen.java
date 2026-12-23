@@ -31,6 +31,7 @@ public final class KeiScreen extends Screen {
     private static final int RAIL_BUTTON_GAP = 4;
     private static final int RAIL_START_Y = 36;
     private static final DateTimeFormatter REAL_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final long CODE_COPY_FEEDBACK_NANOS = 1_500_000_000L;
 
     private static boolean sidebarCollapsed;
     private static int activeRightSection;
@@ -45,13 +46,25 @@ public final class KeiScreen extends Screen {
                                    List<TableCellText> cells) {
     }
 
-    private record ChatLine(FormattedCharSequence sequence, int color, TableVisualLine table) {
+    private record CodeVisualLine(String key, String language, String code, boolean header, boolean last,
+                                  FormattedCharSequence sequence) {
+    }
+
+    private record CopyHit(String key, String code, CodeBlockLayout.Rect rect) {
+    }
+
+    private record ChatLine(FormattedCharSequence sequence, int color, TableVisualLine table,
+                            CodeVisualLine codeLine) {
         ChatLine(FormattedCharSequence sequence, int color) {
-            this(sequence, color, null);
+            this(sequence, color, null, null);
         }
 
         ChatLine(TableVisualLine table) {
-            this(null, 0, table);
+            this(null, 0, table, null);
+        }
+
+        ChatLine(CodeVisualLine codeLine) {
+            this(null, 0, null, codeLine);
         }
     }
 
@@ -92,6 +105,7 @@ public final class KeiScreen extends Screen {
 
     private final List<SessionRow> sessionRows = new ArrayList<>();
     private final List<RailHit> railHits = new ArrayList<>();
+    private final List<CopyHit> copyHits = new ArrayList<>();
     private final KeiSidebarCollector sidebarCollector = new KeiSidebarCollector();
     private List<ChatLine> cachedMessageLines = List.of();
     private long cachedChatSignature;
@@ -100,6 +114,8 @@ public final class KeiScreen extends Screen {
     private int headerAllowAllY;
     private int headerAllowAllW;
     private int headerAllowAllH;
+    private String copiedCodeKey;
+    private long copiedUntilNanos;
     private int scrollOffset;
     private int maxScroll;
     private int sidebarW;
@@ -121,6 +137,9 @@ public final class KeiScreen extends Screen {
         chatCacheValid = false;
         railHits.clear();
         sessionRows.clear();
+        copyHits.clear();
+        copiedCodeKey = null;
+        copiedUntilNanos = 0;
         headerAllowAllX = -1;
         headerAllowAllW = 0;
         rightContentScroll = 0;
@@ -378,7 +397,7 @@ public final class KeiScreen extends Screen {
         }
 
         renderSidebar(graphics, mouseX, mouseY);
-        renderChat(graphics);
+        renderChat(graphics, mouseX, mouseY);
         graphics.flush();
         renderRightSidebar(graphics, mouseX, mouseY);
         graphics.flush();
@@ -461,7 +480,8 @@ public final class KeiScreen extends Screen {
         }
     }
 
-    private void renderChat(GuiGraphics graphics) {
+    private void renderChat(GuiGraphics graphics, int mouseX, int mouseY) {
+        copyHits.clear();
         if (controller == null) {
             return;
         }
@@ -496,6 +516,8 @@ public final class KeiScreen extends Screen {
             ChatLine line = lines.get(i);
             if (line.table() != null) {
                 drawTableLine(graphics, line.table(), chatX + 4, y);
+            } else if (line.codeLine() != null) {
+                drawCodeLine(graphics, line.codeLine(), chatX + 4, y, mouseX, mouseY);
             } else if (line.sequence() != null) {
                 KeiAppearance.drawSequence(graphics, this.font, line.sequence(), chatX + 4, y, line.color());
             }
@@ -517,7 +539,9 @@ public final class KeiScreen extends Screen {
             return cachedMessageLines;
         }
         List<ChatLine> lines = new ArrayList<>();
+        int messageIndex = 0;
         for (SessionMessage message : messages) {
+            int currentMessageIndex = messageIndex++;
             String prefix;
             int color;
             boolean tool;
@@ -557,6 +581,22 @@ public final class KeiScreen extends Screen {
                             firstLine = false;
                         }
                         appendTableLines(lines, table, wrapWidth);
+                        if (blockIndex < mdBlocks.size() - 1
+                                && !(mdBlocks.get(blockIndex + 1) instanceof MarkdownRenderer.Line nextLine
+                                && nextLine.blank())) {
+                            lines.add(new ChatLine(null, color));
+                        }
+                        continue;
+                    }
+                    if (block instanceof MarkdownRenderer.CodeBlock codeBlock) {
+                        if (firstLine) {
+                            for (FormattedCharSequence sequence : KeiAppearance.split(this.font, prefix, wrapWidth)) {
+                                lines.add(new ChatLine(sequence, color));
+                            }
+                            firstLine = false;
+                        }
+                        appendCodeBlockLines(lines, codeBlock, wrapWidth,
+                                currentMessageIndex + ":" + blockIndex);
                         if (blockIndex < mdBlocks.size() - 1
                                 && !(mdBlocks.get(blockIndex + 1) instanceof MarkdownRenderer.Line nextLine
                                 && nextLine.blank())) {
@@ -624,6 +664,78 @@ public final class KeiScreen extends Screen {
             hash = hash * 31 + (message.content() == null ? 0 : message.content().hashCode());
         }
         return hash;
+    }
+
+    private void appendCodeBlockLines(List<ChatLine> lines, MarkdownRenderer.CodeBlock block,
+                                      int wrapWidth, String key) {
+        lines.add(new ChatLine(new CodeVisualLine(key, block.language(), block.code(), true, false, null)));
+        List<FormattedCharSequence> body = new ArrayList<>();
+        int contentWidth = Math.max(20, Math.max(60, wrapWidth) - 12);
+        for (String sourceLine : block.code().split("\n", -1)) {
+            if (sourceLine.isEmpty()) {
+                body.add(null);
+                continue;
+            }
+            List<FormattedCharSequence> parts = KeiAppearance.split(this.font,
+                    Component.literal(sourceLine), contentWidth);
+            if (parts.isEmpty()) {
+                body.add(null);
+            } else {
+                body.addAll(parts);
+            }
+        }
+        if (body.isEmpty()) {
+            body.add(null);
+        }
+        for (int i = 0; i < body.size(); i++) {
+            lines.add(new ChatLine(new CodeVisualLine(key, block.language(), block.code(), false,
+                    i == body.size() - 1, body.get(i))));
+        }
+    }
+
+    private void drawCodeLine(GuiGraphics graphics, CodeVisualLine code, int blockX, int y,
+                              int mouseX, int mouseY) {
+        int width = Math.max(60, chatW - 20);
+        int height = lineHeight();
+        int border = KeiTheme.border();
+        if (code.header()) {
+            graphics.fill(blockX, y, blockX + width, y + height, KeiTheme.surface());
+            graphics.fill(blockX, y, blockX + width, y + 1, border);
+            graphics.fill(blockX, y + height - 1, blockX + width, y + height, border);
+            graphics.fill(blockX, y, blockX + 1, y + height, border);
+            graphics.fill(blockX + width - 1, y, blockX + width, y + height, border);
+            String copyLabel = I18n.get("kei.code.copy");
+            String copiedLabel = I18n.get("kei.code.copied");
+            int buttonW = Math.max(textWidth(copyLabel), textWidth(copiedLabel)) + 10;
+            CodeBlockLayout.Rect rect = CodeBlockLayout.copyButton(blockX, y, width, height, buttonW);
+            boolean copied = code.key().equals(copiedCodeKey) && System.nanoTime() < copiedUntilNanos;
+            boolean hovered = CodeBlockLayout.hit(rect, mouseX, mouseY);
+            graphics.fill(rect.x(), rect.y(), rect.x() + rect.w(), rect.y() + rect.h(),
+                    copied ? KeiTheme.surfaceActive() : hovered ? KeiTheme.surfaceHover() : KeiTheme.card());
+            drawOutline(graphics, rect.x(), rect.y(), rect.w(), rect.h(),
+                    copied ? KeiTheme.success() : hovered ? accent() : border);
+            String label = copied ? copiedLabel : copyLabel;
+            int textColor = copied ? KeiTheme.success() : hovered ? KeiTheme.text() : KeiTheme.textMuted();
+            int textX = rect.x() + Math.max(2, (rect.w() - textWidth(label)) / 2);
+            int textY = rect.y() + Math.max(0, (rect.h() - 8) / 2);
+            drawText(graphics, label, textX, textY, textColor, false);
+            String language = code.language().isBlank() ? I18n.get("kei.code.untitled") : code.language();
+            int labelBudget = Math.max(10, rect.x() - blockX - 12);
+            language = truncateToWidth(language, labelBudget);
+            drawText(graphics, language, blockX + 6, y + Math.max(1, (height - 8) / 2), accent(), true);
+            copyHits.add(new CopyHit(code.key(), code.code(), rect));
+        } else {
+            graphics.fill(blockX, y, blockX + width, y + height, KeiTheme.card());
+            graphics.fill(blockX, y, blockX + 1, y + height, border);
+            graphics.fill(blockX + width - 1, y, blockX + width, y + height, border);
+            if (code.last()) {
+                graphics.fill(blockX, y + height - 1, blockX + width, y + height, border);
+            }
+            if (code.sequence() != null) {
+                KeiAppearance.drawSequence(graphics, this.font, code.sequence(), blockX + 6, y + 1,
+                        MarkdownRenderer.COLOR_CODE);
+            }
+        }
     }
 
     private void appendTableLines(List<ChatLine> lines, MarkdownRenderer.Table table, int wrapWidth) {
@@ -1233,6 +1345,18 @@ public final class KeiScreen extends Screen {
             headerAllowAllX = -1;
             headerAllowAllW = 0;
             return true;
+        }
+        if (button == 0) {
+            for (CopyHit hit : copyHits) {
+                if (CodeBlockLayout.hit(hit.rect(), mouseX, mouseY)) {
+                    if (this.minecraft != null && this.minecraft.keyboardHandler != null) {
+                        this.minecraft.keyboardHandler.setClipboard(hit.code());
+                    }
+                    copiedCodeKey = hit.key();
+                    copiedUntilNanos = System.nanoTime() + CODE_COPY_FEEDBACK_NANOS;
+                    return true;
+                }
+            }
         }
         if (button == 0) {
             for (RailHit hit : railHits) {

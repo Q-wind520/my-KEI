@@ -17,7 +17,7 @@ public final class MarkdownRenderer {
     public static final int COLOR_LINK = 0x8FB8FF;
     public static final int COLOR_CODE = 0x9ADCF0;
 
-    public sealed interface Block permits Line, Table {
+    public sealed interface Block permits Line, Table, CodeBlock {
     }
 
     public record StyleSpan(String text, boolean bold, boolean italic, boolean underline,
@@ -41,6 +41,13 @@ public final class MarkdownRenderer {
                         List<List<List<StyleSpan>>> rows) implements Block {
     }
 
+    public record CodeBlock(String language, String code) implements Block {
+        public CodeBlock {
+            language = language == null ? "" : language;
+            code = code == null ? "" : code;
+        }
+    }
+
     private record ParsedTable(Table table, int nextIndex) {
     }
 
@@ -53,25 +60,26 @@ public final class MarkdownRenderer {
             return result;
         }
         String[] rawLines = markdown.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
-        boolean inCode = false;
         boolean lastBlank = false;
         int index = 0;
         while (index < rawLines.length) {
             String raw = rawLines[index];
             String trimmed = raw.trim();
             if (trimmed.startsWith("```")) {
-                inCode = !inCode;
+                String language = trimmed.length() > 3 ? trimmed.substring(3).trim() : "";
+                List<String> codeLines = new ArrayList<>();
                 index++;
-                continue;
-            }
-            if (inCode) {
-                if (!raw.isEmpty()) {
-                    result.add(new Line(List.of(new StyleSpan(raw, false, false, false, false, true, -1)), false));
-                } else {
-                    result.add(Line.blankLine());
+                while (index < rawLines.length) {
+                    String candidate = rawLines[index];
+                    if (candidate.trim().matches("^`{3,}\\s*$")) {
+                        index++;
+                        break;
+                    }
+                    codeLines.add(candidate);
+                    index++;
                 }
-                lastBlank = raw.isEmpty();
-                index++;
+                result.add(new CodeBlock(language, String.join("\n", codeLines)));
+                lastBlank = false;
                 continue;
             }
             if (trimmed.isEmpty()) {
