@@ -91,7 +91,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
 
 - 客户端 Screen 覆盖层，名称 `KEI OS`；`/kei` 注册为客户端命令，`Shift+F8` 注册为 Forge `KeyMapping` 默认绑定（`KeyConflictContext.IN_GAME` + `KeyModifier.SHIFT` + F8）；两种方式都直接打开界面，不发送到服务端。
 - 界面 i18n：所有 UI 文案、状态与按键名称通过 `assets/mykei/lang/en_us.json` / `zh_cn.json` 跟随 Minecraft 客户端语言切换（品牌名 `KEI OS` 及模型名除外）。
-- 主题与布局（暗色终端方向，2026-12-23）：`KeiTheme` 统一颜色与不透明度 token（深梅子底 `#100D12`/`#140E13`/`#1B1318` + 粉色强调色 `#FDA1A0`）；主界面、设置页、确认覆盖层与 HUD 共用 token；按钮/输入框/选项卡/开关/滑条全部为自绘控件（`KeiButton`/`KeiTextField`/`KeiSwitch`/`KeiSlider`，直角扁平、1px 边框、统一 hover/active/selected/disabled/focus 状态），不再使用原版按钮/输入框纹理。聊天消息支持 Markdown 渲染（标题、粗体、斜体、删除线、行内代码、链接、无序/有序列表、引用、代码块、分隔线，以及 GFM 管道表格（`MarkdownRenderer.Table` + `MarkdownTableLayout` 列宽分配/单元格换行/对齐/边框表头）；不渲染 `**` 等原始符号）。除左侧会话栏与中间聊天区外，右侧边栏为三张可独立点击展开/收起的卡片（折叠状态跨界面重开保留），最右侧有窄按钮轨（仅 `1`/`2`/`3` 三个互斥 tab，分别独占显示状态/玩家/系统卡片内容；再次点击当前打开的 tab 会隐藏内容栏，点击任意 tab 再展开并切换，隐藏时仅保留按钮轨并扩大聊天区）；各数据项使用独立小卡片（自然高度、不拉伸沾满，内容区溢出时可滚轮滚动）：上下文卡片带进度条（显示已用/模型上下文上限与百分比），KV 缓存命中率仅显示数值、不显示进度条；玩家/系统数据项同样拆分为独立小卡片，系统页包含现实时间卡片：字段标签使用次要色，数值默认正文色，仅生命/FPS/TPS/CPU/内存等状态值使用语义色：
+- 主题与布局（暗色终端方向，2026-12-23）：`KeiTheme` 统一颜色与不透明度 token（深梅子底 `#100D12`/`#140E13`/`#1B1318` + 粉色强调色 `#FDA1A0`）；主界面、设置页、确认覆盖层与 HUD 共用 token；按钮/输入框/选项卡/开关/滑条全部为自绘控件（`KeiButton`/`KeiTextField`/`KeiSwitch`/`KeiSlider`，直角扁平、1px 边框、统一 hover/active/selected/disabled/focus 状态），不再使用原版按钮/输入框纹理。聊天消息支持 Markdown 渲染（标题、粗体、斜体、删除线、行内代码、链接、无序/有序列表、引用、代码块、分隔线，以及 GFM 管道表格（`MarkdownRenderer.Table` + `MarkdownTableLayout` 列宽分配/单元格换行/对齐/边框表头）围栏代码块渲染为独立卡片（`MarkdownRenderer.CodeBlock`，语言标签 + 右侧「复制」按钮，点击写入系统剪贴板并短暂显示「已复制」，布局由 `CodeBlockLayout` 计算）；不渲染 `**` 等原始符号）。除左侧会话栏与中间聊天区外，右侧边栏为三张可独立点击展开/收起的卡片（折叠状态跨界面重开保留），最右侧有窄按钮轨（仅 `1`/`2`/`3` 三个互斥 tab，分别独占显示状态/玩家/系统卡片内容；再次点击当前打开的 tab 会隐藏内容栏，点击任意 tab 再展开并切换，隐藏时仅保留按钮轨并扩大聊天区）；各数据项使用独立小卡片（自然高度、不拉伸沾满，内容区溢出时可滚轮滚动）：上下文卡片带进度条（显示已用/模型上下文上限与百分比），KV 缓存命中率仅显示数值、不显示进度条；玩家/系统数据项同样拆分为独立小卡片，系统页包含现实时间卡片：字段标签使用次要色，数值默认正文色，仅生命/FPS/TPS/CPU/内存等状态值使用语义色：
   - 状态 tab：上下文（已用/模型上限 tokens、百分比、进度条、消息数/字符数）、KV 缓存命中率（仅数值）、轮次统计（平均 token 速率、平均用时、平均 TTFT、已测轮数）、上下文来源（对话/工具/系统提示计数），每项为独立小卡片；
   - 玩家实时状态：生命/吸收/护甲/饱食、背包格数与物品数/手持物品、位置/维度/朝向/偏航俯仰；
   - 游戏资源占用（系统 tab）：游戏性能（FPS/TPS/在线人数）、CPU 型号/核心数/负载、GPU 型号、系统内存与 Java 堆占用、现实时间，每项为独立小卡片。
@@ -197,11 +197,11 @@ requiresConfirmation / alwaysConfirm / mutating, preview(args), execute(args, ct
 | 等级 | 能力 |
 | --- | --- |
 | `observe` | 只读：状态、背包、世界扫描、任务、配方、日志、GUI、截图、设置/配置读取 |
-| `play` | observe + 普通玩家动作：移动/视角（`player.move_to/look_at/rotate`）、方块使用/挖掘/放置、物品使用、实体交互/攻击、背包选择/移动、容器读写与批量转移、聊天、回退界面键鼠模拟；`inventory.craft` 与完整接管模式尚未实现 |
+| `play` | observe + 普通玩家动作：移动/视角（`player.move_to/look_at/rotate`）、方块使用/挖掘/放置、物品使用、实体交互/攻击、背包选择/移动/直连合成（`inventory.craft`）、容器读写与批量转移（原版 `Container` 与 Forge `IItemHandler` 方块）、扩展存储（Curios/精妙背包/ToolBelt/随身 `IItemHandler` 物品的 `storage.*`）、聊天、回退界面键鼠模拟；完整接管模式尚未实现 |
 | `operator` | play + Minecraft 命令、设置/配置写入与回滚（脚本写入/运行为 M5 规划，尚未实现） |
 
 - 默认值（已确认）：首次启动 `observe`，玩家在 `/kei` 设置中切到 `play`；`operator` 需要显式开启并警告。
-- 确认策略：PLAY 写操作默认逐次确认并可选择“本次会话允许”（即使当前权限为 `operator` 也按此规则）；OPERATOR 级工具（`command.run`、`config.write`、`settings.set`、`settings.rollback`）每次单独确认、禁止会话允许。`confirmWrites=false` 只跳过 PLAY 写操作确认；`web.search` 作为 ALWAYS 确认工具默认始终需要确认。新增 `ALLOW_ALL`（「全部接受」）：在所有权限级别的确认卡可用，点击后本会话后续所有确认（含 operator 与 ALWAYS 工具）直接跳过，无需二次确认；`clearSessionApprovals()`（新建/切换/删除会话）会清除该状态。生效时顶栏始终保留可点击的「全部接受 ×」提示（空间不足时优先裁剪 meta 文本，不隐藏提示），点击可立即撤销本会话后续自动接受（已进入执行的当前工具调用会正常结束）；审计记录增加 `approval` 字段（`prompted`/`allow_all`/`session`/`confirm_off`/`none`）区分批准来源。聊天消息渲染结果按消息内容/会话/聊天宽度/字号/强调色缓存，避免每帧重复解析 Markdown 与表格。Markdown 表格解析支持块级边界终止、反斜杠转义与窄宽动态内边距。
+- 确认策略：PLAY 写操作默认逐次确认并可选择“本次会话允许”（即使当前权限为 `operator` 也按此规则）；OPERATOR 级工具（`command.run`、`config.write`、`settings.set`、`settings.rollback`）每次单独确认、禁止会话允许。`confirmWrites=false` 只跳过 PLAY 写操作确认；`web.search` 作为 ALWAYS 确认工具默认始终需要确认。新增 `ALLOW_ALL`（「全部接受」）：在所有权限级别的确认卡可用，点击后本会话后续所有确认（含 operator 与 ALWAYS 工具）直接跳过，无需二次确认；`clearSessionApprovals()`（新建/切换/删除会话）会清除该状态。生效时顶栏始终保留可点击的「全部接受 ×」提示（空间不足时优先裁剪 meta 文本，不隐藏提示），点击可立即撤销本会话后续自动接受（已进入执行的当前工具调用会正常结束）；审计记录增加 `approval` 字段（`prompted`/`allow_all`/`session`/`confirm_off`/`none`）区分批准来源。聊天消息渲染结果按消息内容/会话/聊天宽度/字号/强调色缓存，避免每帧重复解析 Markdown 与表格。Markdown 表格解析支持块级边界终止、反斜杠转义与窄宽动态内边距；围栏代码块单独解析为 `CodeBlock` 并支持一键复制。
 - 网络搜索没有独立开关；虽为只读外部访问，仍须玩家显式允许（一次/本次会话）后才可发起。
 - 审计日志：`mykei/audit/YYYY-MM-DD.jsonl`，记录工具、参数摘要、权限、确认结果、耗时、错误。
 - 停止/取消：`/kei stop`、UI 停止按钮、动作进行中 `Esc`/关闭 KEI OS、玩家真实键鼠输入；独立紧急停止快捷键尚未实现。
@@ -225,10 +225,12 @@ requiresConfirmation / alwaysConfirm / mutating, preview(args), execute(args, ct
   - `block.use`（`ServerPlayerGameMode.useItemOn` + 自动/指定面 `BlockHitResult`）、`block.mine`（原版 `handleBlockBreakAction` + 每 tick `ServerActionScheduler` 等待破坏；取消/超时发送 ABORT；反射探测 `isDestroyingBlock` 以拒绝被保护事件拦截的破坏）、`item.use`（`useItem` + 可选 `holdTicks` 跨 tick 推进/清理）。
   - `entity.interact` / `entity.attack`（`world.scan` 返回实体 `entityId`；实体触及/视线、攻击冷却、`interactOn`/`attack`+挥手+重置冷却）。
   - `inventory.select`（客户端设置 + `ServerboundSetCarriedItemPacket`，单人/多人可用）、`inventory.move`（槽位 0–35 存储、36 头盔/37 胸甲/38 护腿/39 靴子/40 副手；合并/拆分/整组交换，先校验后写入并 `broadcastChanges`；`player.inventory` 物品含数字 `slot` 与 `region`）。
-  - `container.read/take/put`（仅 `Container` 方块实体：箱子/木桶/漏斗/熔炉等；触及+视线；`canTakeItem`/`canPlaceItem`、堆叠上限、先算后写、`setChanged`+`broadcastChanges`；不打开 GUI；非 Container 报错提示走回退 GUI）。
+  - `inventory.craft`（直连合成，PLAY 写）：按 `recipeId` 或物品 ID/名称匹配 `RecipeType.CRAFTING` 真实配方；在自实现 `CraftingGrid` 上调用 `matches/assemble/getRemainingItems`，支持有序/无序、GT `StrictShapedRecipe`、工具占位/耐久返还、多产出与批量（`count` 1–64，向上取整为合成次数）；先在一份 41 格玩家背包副本上完整模拟再整批写回（失败不改动真实背包）；2×2 配方随身合成，3×3 配方要求玩家 4 格内存在工作台（自动搜索最近工作台，不要求视线或打开 GUI；可用 `tablePos` 显式指定，按方块坐标欧氏距离 4 格判定）。特殊配方（`isSpecial()`）不走直连仍用回退。
+  - `container.read/take/put/take_all/put_all`（方块容器，触及+视线）：优先原版 `Container`（箱子/木桶/漏斗/熔炉等，保持 `canTakeItem`/`canPlaceItem` 规则），否则尝试方块实体 `ForgeCapabilities.ITEM_HANDLER`（精妙存储箱子/桶等模组容器）；不打开 GUI。
+  - 扩展存储与 provider 层：`StorageActions`/`ServerStorageActions` + `PlayerStorageProvider`（`CuriosStorageProvider` 反射 Curios API；`SophisticatedBackpacksStorageProvider` 反射背包能力包装读取世界 SavedData 内库存；`ToolBeltStorageProvider` 反射 BeltFinder/ToolBeltInventory 并同步；`GenericItemHandlerStorageProvider` 扫描随身物品 `IItemHandler`）。新增 OBSERVE `storage.list`/`storage.read` 与 PLAY 写 `storage.take`/`storage.put`/`storage.take_all`/`storage.put_all`；存储 id 形如 `curios:back`、`backpack:inventory:37`、`toolbelt:belt`、`item_handler:inventory:12`。`player.inventory` 附加 `curios` 已装备列表与 `storages` 摘要，查询失败时退回原版结果。
   - `chat.send`（正常连接聊天，单人/多人可用，不用于命令）。
 - 取消：`/kei stop`、UI Stop、Esc/关闭 KEI OS（动作进行中）、KEI OS 外真实输入均会取消进行中的跨 tick 动作并清理。
-- 边界：直接交互工具不隐式移动/转视角；显式 `player.move_to`/`player.look_at`/`player.rotate`（PLAY）可用于移动和调整视角；合成台及模组自定义机器 GUI 需 Plan 3 回退；直接交互仅私人单人可用（LAN 有其他玩家/多人拒绝），`inventory.select`/`chat.send` 例外。
+- 边界：直接交互工具不隐式移动/转视角；显式 `player.move_to`/`player.look_at`/`player.rotate`（PLAY）可用于移动和调整视角；特殊配方及模组自定义机器 GUI 需 Plan 3 回退；直接交互仅私人单人可用（LAN 有其他玩家/多人拒绝），`inventory.select`/`chat.send` 例外；`storage.*` 依赖可用的玩家 storage provider 或标准物品 `IItemHandler`。
 
 ### 5.8.3 回退层（Plan 3 已实现，2026-12-22）
 
@@ -319,4 +321,5 @@ Java 包名已确认为 `top.qwind.mykei`；当前没有 `script/` 与 `integrat
 | 外观改造（2026-12-23） | 原创 SVG 光环图标接入模组列表/README/KEI OS 顶栏；`KeiTheme` token + 自绘控件层（按钮/输入框/选项卡/开关/滑条）替换原版控件，新增 `uiOpacity`（40–100，默认 100）设置；216 单测通过 |
 | 长程任务与表格/全部接受（2026-12-23） | `maxToolRounds` 默认 64（范围 1–256）；Markdown 增加 GFM 管道表格渲染（块级边界终止、反斜杠转义、窄宽动态内边距、消息渲染缓存）；确认卡新增 `ALLOW_ALL`「全部接受」按钮（全权限、本会话后续免确认，顶栏提示可撤销，审计记录 approval 来源）；修复确认卡多行操作警告重叠、滑条步进吸附、主界面窄宽度输入框/按钮重叠；右侧栏改为 `1/2/3` 互斥 tab 按钮轨（再次点击当前 tab 收起，各数据项独立小卡片，上下文进度条/模型上限，缓存命中率无进度条，现实时间卡片，溢出可滚动）；232 单测通过 |
 | 任务书进度（2026-12-23） | 新增可选 `QuestProgressProvider`/`QuestProgressRegistry` 抽象与 FTB Quests 进度 provider（反射读取客户端同步 TeamData：完成/进行中/未开始、百分比、时间、未领取奖励；不依赖打开任务书页面，不增加编译依赖）；`quests.search/chapters/chapter` 附加实时进度，新增 `quests.progress`（汇总/筛选/分页/当前查看任务），其他任务书模组后续只需加 provider，未适配时降级定义/截图；234 单测通过 |
-| 当前阶段 | M0–M2 核心 + 全能三阶段 + 实测后 play 能力补齐 + 暗色终端 UI 控件统一 + 长程任务/表格/全部接受/可收起右侧栏/任务书进度 provider 已实现并通过 234 个单测；标签 `v2.0.ef08419` 已推送；后续待人工复测、Monifactory 兼容性冒烟与发布状态确认 |
+| 复制/直连合成/扩展存储（2026-12-23） | 围栏代码块卡片 + 剪贴板复制按钮（`CodeBlockLayout`）；新增 `inventory.craft`（真实配方模拟、3×3 自动使用 4 格内工作台、批量原子写入、工具返还物）；provider 化玩家存储（Curios/精妙背包/ToolBelt/通用物品 `IItemHandler`）与 `storage.list/read/take/put/take_all/put_all`；`container.*` 支持方块 `IItemHandler`；`player.inventory` 合并 `curios`/`storages`；250 单测通过 |
+| 当前阶段 | M0–M2 核心 + 全能三阶段 + 实测后 play 能力补齐 + 暗色终端 UI 控件统一 + 长程任务/表格/全部接受/可收起右侧栏/任务书进度 provider + 代码块复制/直连合成/扩展存储 provider 已实现并通过 250 个单测；标签 `v2.0.ef08419` 已推送；后续待人工复测、Monifactory 兼容性冒烟与发布状态确认 |

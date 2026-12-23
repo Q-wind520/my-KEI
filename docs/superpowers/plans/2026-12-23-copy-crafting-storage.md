@@ -1,6 +1,6 @@
 # Copy, Crafting and Storage Access Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Add code-block copy buttons, direct `inventory.craft` crafting, and provider-based Curios/backpack/toolbelt/modded container storage access to my-KEI.
 
@@ -42,10 +42,10 @@
 - `CodeBlockLayout.copyButton(...) -> Rect`, `CodeBlockLayout.hit(...) -> boolean` (pure ints)
 - `I18n` keys: `kei.code.copy`, `kei.code.copied`, `kei.code.untitled`
 
-- [ ] Write failing tests for fenced code parsing (language, multi-line raw text, empty/unclosed block) and copy button geometry/hit.
-- [ ] Run targeted tests, confirm failure.
-- [ ] Implement parser `CodeBlock`; render code card + button in `KeiScreen`; add clipboard click handling and feedback; add lang keys.
-- [ ] Run targeted tests and full test suite; commit.
+- [x] Write failing tests for fenced code parsing (language, multi-line raw text, empty/unclosed block) and copy button geometry/hit.
+- [x] Run targeted tests, confirm failure.
+- [x] Implement parser `CodeBlock`; render code card + button in `KeiScreen`; add clipboard click handling and feedback; add lang keys.
+- [x] Run targeted tests and full test suite; commit.
 
 ### Task 2: Direct crafting tool and virtual crafting
 
@@ -62,10 +62,10 @@
 - `CraftingRules`: `requiredCrafts(int desiredOutput, int outputPerCraft)`, `withinRadius(BlockPos player, BlockPos target, double radius)`, `matchesOutput(...)`
 - Tool `inventory.craft` schema: `item`, `recipeId`, `count` (1–64), `tablePos`
 
-- [ ] Write failing tests for rules + tool delegation/validation/preview/cancel/error.
-- [ ] Run targeted tests, confirm failure.
-- [ ] Implement virtual `CraftingGrid`, recipe selection, 4-block crafting-table check, inventory-copy simulation with remainder/output handling, and whole-batch write-back; register tool and update prompt.
-- [ ] Run targeted tests and full suite; commit.
+- [x] Write failing tests for rules + tool delegation/validation/preview/cancel/error.
+- [x] Run targeted tests, confirm failure.
+- [x] Implement virtual `CraftingGrid`, recipe selection, 4-block crafting-table check, inventory-copy simulation with remainder/output handling, and whole-batch write-back; register tool and update prompt.
+- [x] Run targeted tests and full suite; commit.
 
 ### Task 3: Storage providers, storage tools, inventory summary, IItemHandler containers
 
@@ -90,10 +90,10 @@
 - `PlayerInventoryTool(GameQueries, StorageActions)` merges `curios`/`storages` summaries; existing one-arg constructor retained.
 - `ServerContainerActions` handles both `Container` and Forge `IItemHandler`.
 
-- [ ] Write failing tests for storage tool schemas/permissions/preview/delegation/errors and provider availability/registry defaults; `player.inventory` merge behavior.
-- [ ] Run targeted tests, confirm failure.
-- [ ] Implement actions/providers/tools, merge summary into `player.inventory`, add `IItemHandler` block fallback, register tools, update prompt.
-- [ ] Run targeted tests and full suite; commit.
+- [x] Write failing tests for storage tool schemas/permissions/preview/delegation/errors and provider availability/registry defaults; `player.inventory` merge behavior.
+- [x] Run targeted tests, confirm failure.
+- [x] Implement actions/providers/tools, merge summary into `player.inventory`, add `IItemHandler` block fallback, register tools, update prompt.
+- [x] Run targeted tests and full suite; commit.
 
 ### Task 4: Documentation, build and deployment
 
@@ -101,6 +101,6 @@
 - Modify: `docs/DESIGN.md`, `docs/HANDOFF.md`
 - Build jar; backup and deploy to Monifactory.
 
-- [ ] Update docs: tool count (54), tests, storage/crafting/copy behavior, known limits.
-- [ ] Run full test suite and build; confirm all tests pass.
-- [ ] Commit, deploy jar to `/home/qwind/.minecraft/versions/Monifactory/mods/`, verify hash; keep backup of prior jar.
+- [x] Update docs: tool count (55), tests, storage/crafting/copy behavior, known limits.
+- [x] Run full test suite and build; confirm all tests pass.
+- [x] Commit, deploy jar to `/home/qwind/.minecraft/versions/Monifactory/mods/`, verify hash; keep backup of prior jar.
