@@ -91,7 +91,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
 
 - 客户端 Screen 覆盖层，名称 `KEI OS`；`/kei` 注册为客户端命令，`Shift+F8` 注册为 Forge `KeyMapping` 默认绑定（`KeyConflictContext.IN_GAME` + `KeyModifier.SHIFT` + F8）；两种方式都直接打开界面，不发送到服务端。
 - 界面 i18n：所有 UI 文案、状态与按键名称通过 `assets/mykei/lang/en_us.json` / `zh_cn.json` 跟随 Minecraft 客户端语言切换（品牌名 `KEI OS` 及模型名除外）。
-- 主题与布局：主题强调色 `#FDA1A0`（暖深色底 + 粉色强调），聊天消息支持 Markdown 渲染（标题、粗体、斜体、删除线、行内代码、链接、无序/有序列表、引用、代码块、分隔线；不渲染 `**` 等原始符号）。除左侧会话栏与中间聊天区外，右侧边栏为三张可独立点击展开/收起的卡片（折叠状态跨界面重开保留），使用不同颜色区分标签、数值与状态，并对 KV 命中率显示彩色进度条：
+- 主题与布局（暗色终端方向，2026-12-23）：`KeiTheme` 统一颜色与不透明度 token（深梅子底 `#100D12`/`#140E13`/`#1B1318` + 粉色强调色 `#FDA1A0`）；主界面、设置页、确认覆盖层与 HUD 共用 token；按钮/输入框/选项卡/开关/滑条全部为自绘控件（`KeiButton`/`KeiTextField`/`KeiSwitch`/`KeiSlider`，直角扁平、1px 边框、统一 hover/active/selected/disabled/focus 状态），不再使用原版按钮/输入框纹理。聊天消息支持 Markdown 渲染（标题、粗体、斜体、删除线、行内代码、链接、无序/有序列表、引用、代码块、分隔线；不渲染 `**` 等原始符号）。除左侧会话栏与中间聊天区外，右侧边栏为三张可独立点击展开/收起的卡片（折叠状态跨界面重开保留）：字段标签使用次要色，数值默认正文色，仅生命/FPS/TPS/CPU/内存等状态值使用语义色，并对 KV 命中率显示彩色进度条：
   - 状态栏：上下文长度（估算 tokens/消息数/字符数）、KV 缓存命中率、轮次统计（平均 token 速率、平均用时、平均 TTFT、已测轮数）、上下文来源（对话/工具/系统提示计数）；
   - 玩家实时状态：生命/吸收/护甲/饱食、背包格数与物品数/手持物品、位置/维度/朝向/偏航俯仰；
   - 游戏资源占用：FPS、TPS、在线人数、CPU 型号/核心数/负载、GPU 型号、系统内存与 Java 堆占用。
@@ -100,7 +100,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
   - 输入框（支持多行、Enter 发送、Shift+Enter 换行）
   - 会话管理：新建、切换、删除会话；显示会话列表与当前会话标题；对话持久化到 `mykei/chats/`（会话重命名尚未实现）
   - 状态栏/顶栏：模型、权限等级、当前会话状态（如思考中/确认中/停止）；侧栏显示 token、轮次与玩家/系统资源统计
-  - 设置页（已实现，`KeiSettingsScreen`，侧栏“设置”按钮进入）：API（DeepSeek 预设只需填 Key；OpenAI 兼容格式填写 URL/Key/模型，保存后立即生效无需重启）、权限（observe/play/operator 三档，operator 警告，写操作确认开关；保存后立即生效）、主题颜色（8 个预设色 + `#RRGGBB` 自定义色）、字体尺寸（85/100/115/130%）、自定义字体（默认 Minecraft / 模组内置 Droid Sans Fallback 中文平滑字体；也可继续用资源包覆盖全局默认字体）、关于与赞助（Ko-fi `ko-fi.com/qwqwind520` 与 GitHub 链接）
+  - 设置页（已实现，`KeiSettingsScreen`，侧栏“设置”按钮进入）：API（DeepSeek 预设只需填 Key；OpenAI 兼容格式填写 URL/Key/模型，保存后立即生效无需重启）、权限（observe/play/operator 三档，operator 警告，写操作确认开关；保存后立即生效）、主题颜色（8 个预设色 + `#RRGGBB` 自定义色）、界面不透明度滑条（`uiOpacity` 40–100%，仅缩放表面填充 alpha，文字/边框/accent 保持不透明）、字体尺寸（85/100/115/130%）、自定义字体（默认 Minecraft / 模组内置 Droid Sans Fallback 中文平滑字体；也可继续用资源包覆盖全局默认字体）、关于与赞助（Ko-fi `ko-fi.com/qwqwind520` 与 GitHub 链接）；标签页/单选/开关使用自绘 TAB/OPTION/`KeiSwitch` 控件，不再使用 `●/○` 文字前缀
   - 权限确认卡片：工具名、参数 diff、允许一次/本次会话允许/拒绝（operator 级工具不显示“本次会话允许”）
   - 停止：`/kei stop` 命令、UI 停止按钮；动作进行中按 `Esc`/关闭 KEI OS 或真实键鼠输入可取消（独立紧急停止快捷键尚未实现）
 - **Agent 看不到自己的 UI**：
@@ -116,7 +116,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
 - 循环：用户消息 → LLM（带 tools schema）→ 执行 tool calls（可能需要权限确认）→ 回传 tool results → 直到最终回答或达到预算上限。
 - 预算与保护：最大工具轮数、单次/会话 token 估算、工具结果截断、超时、取消令牌（`/kei stop`、UI 停止、接管被打断）。
 - 上下文策略：system prompt + 最近对话 + 必要摘要 + 按需工具结果；**不**一次性注入全部物品/任务/日志。
-- 配置：`config/mykei-client.toml`（`apiProvider`、`apiUrl`、`apiKey`、`model`、`defaultPermission`、`confirmWrites`、`maxToolRounds=32`、`requestTimeoutSeconds`、`maxToolResultChars`、`webSearchUrl`、`webSearchMaxResults`、`themeColor`、`fontId`、`fontSize`）；API Key 明文但仅存本地，日志/工具输出/错误信息统一脱敏。
+- 配置：`config/mykei-client.toml`（`apiProvider`、`apiUrl`、`apiKey`、`model`、`defaultPermission`、`confirmWrites`、`maxToolRounds=32`、`requestTimeoutSeconds`、`maxToolResultChars`、`webSearchUrl`、`webSearchMaxResults`、`themeColor`、`fontId`、`fontSize`、`uiOpacity`）；API Key 明文但仅存本地，日志/工具输出/错误信息统一脱敏。
 - 会话与对话存储（append-only）：支持多个会话（新建/切换/删除；重命名后续实现）；每个会话为 `mykei/chats/<id>.jsonl`，首行是 session 头，之后每条消息作为独立事件追加到文件末尾，**已写入的前缀永不改写**；删除会话只由用户显式操作。切换会话时按 append-only 顺序重放全部 user/assistant 历史构建模型上下文，不截断、不丢旧消息；不进入 git。
 
 ### 5.3 Tool Registry
@@ -316,4 +316,5 @@ Java 包名已确认为 `top.qwind.mykei`；当前没有 `script/` 与 `integrat
 | 回退层（Plan 3） | 已实现（2026-12-22）：确认覆盖层（不替换目标界面、拦截输入/吞掉 release）、结构化 `gui.screen`、`screen.screenshot(include_screen)`、`input.mouse_move/click/key/scroll/text`、`FallbackSession` 自动恢复；整分支审查发现的取消/确认/可见性/分页/HUD/长确认卡/隐藏面等问题已修复并补测 |
 | 实测补齐（2026-12-22） | 修正确认策略（play 工具在 operator 下也可会话允许；operator 工具仍逐次确认）、`maxToolRounds` 默认 32、`command.run` 批量命令、`player.move_to/look_at/rotate`、`block.use_many`、`container.take_all/put_all`；210 单测通过 |
 | 测试精简（2026-12-23） | 删除 7 个低价值/重复用例（元数据与 schema、默认值、纯格式化/字符串辅助、与现有测试重复的集成/兼容覆盖），将最大命令长度边界并入 `CommandRunToolTest`；210 单测通过 |
-| 当前阶段 | M0–M2 核心 + 全能三阶段 + 实测后 play 能力补齐（移动/视角/批量操作/确认策略）已实现并通过 210 个单测；标签 `v2.0.ef08419` 已推送；后续待人工复测新工具、Monifactory 兼容性冒烟与发布状态确认 |
+| 外观改造（2026-12-23） | 原创 SVG 光环图标接入模组列表/README/KEI OS 顶栏；`KeiTheme` token + 自绘控件层（按钮/输入框/选项卡/开关/滑条）替换原版控件，新增 `uiOpacity`（40–100，默认 100）设置；213 单测通过 |
+| 当前阶段 | M0–M2 核心 + 全能三阶段 + 实测后 play 能力补齐（移动/视角/批量操作/确认策略）+ 暗色终端 UI 控件统一已实现并通过 213 个单测；标签 `v2.0.ef08419` 已推送；后续待人工复测新工具与新 UI、Monifactory 兼容性冒烟与发布状态确认 |

@@ -40,8 +40,8 @@ public final class KeiActionHud {
         int x = Math.max(4, (width - textW) / 2 - 6);
         int y = Math.max(4, top);
         int h = Math.max(14, KeiAppearance.lineHeight() + 4);
-        graphics.fill(x, y, x + textW + 12, y + h, 0xC0100D12);
-        graphics.fill(x, y, x + textW + 12, y + 1, KeiAppearance.accent());
-        KeiAppearance.draw(graphics, font, text, x + 6, y + 2, 0xFFF8ECEE, true);
+        graphics.fill(x, y, x + textW + 12, y + h, KeiTheme.hudBg());
+        graphics.fill(x, y, x + textW + 12, y + 1, KeiTheme.accent());
+        KeiAppearance.draw(graphics, font, text, x + 6, y + 2, KeiTheme.text(), true);
     }
 }

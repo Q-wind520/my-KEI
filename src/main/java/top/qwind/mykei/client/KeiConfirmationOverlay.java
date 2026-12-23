@@ -14,11 +14,6 @@ public final class KeiConfirmationOverlay {
             java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.Set<Integer> SWALLOW_KEYS =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private static final int COLOR_PANEL = 0xFF140E13;
-    private static final int COLOR_TEXT = 0xFFF8ECEE;
-    private static final int COLOR_MUTED = 0xFFC9AEAF;
-    private static final int COLOR_PATH_BG = 0xFF2D1A20;
-    private static final int COLOR_WARNING = 0xFFFF8C8C;
 
     private KeiConfirmationOverlay() {
     }
@@ -54,10 +49,10 @@ public final class KeiConfirmationOverlay {
         int height = minecraft.getWindow().getGuiScaledHeight();
         ConfirmationOverlayLayout.Layout layout = ConfirmationOverlayLayout.compute(width, height, pending.allowSession());
         GuiGraphics graphics = event.getGuiGraphics();
-        graphics.fill(0, 0, width, height, 0x99000000);
+        graphics.fill(0, 0, width, height, KeiTheme.overlayScrim());
         ConfirmationOverlayLayout.Rect panel = layout.panel();
-        int accent = pending.allowSession() ? KeiAppearance.accent() : COLOR_WARNING;
-        graphics.fill(panel.x(), panel.y(), panel.x() + panel.w(), panel.y() + panel.h(), COLOR_PANEL);
+        int accent = pending.allowSession() ? KeiTheme.accent() : KeiTheme.danger();
+        graphics.fill(panel.x(), panel.y(), panel.x() + panel.w(), panel.y() + panel.h(), KeiTheme.card());
         graphics.fill(panel.x(), panel.y(), panel.x() + panel.w(), panel.y() + 1, accent);
         graphics.fill(panel.x(), panel.y() + panel.h() - 1, panel.x() + panel.w(), panel.y() + panel.h(), accent);
         graphics.fill(panel.x(), panel.y(), panel.x() + 1, panel.y() + panel.h(), accent);
@@ -78,7 +73,7 @@ public final class KeiConfirmationOverlay {
             if (i == maxLines - 1 && summaryLines.size() > maxLines) {
                 line = line + "...";
             }
-            KeiAppearance.draw(graphics, minecraft.font, line, x, y, COLOR_TEXT, true);
+            KeiAppearance.draw(graphics, minecraft.font, line, x, y, KeiTheme.text(), true);
             y += KeiAppearance.lineHeight();
             if (y > buttonTop - KeiAppearance.lineHeight()) {
                 break;
@@ -87,16 +82,20 @@ public final class KeiConfirmationOverlay {
         if (!pending.allowSession()) {
             int warnY = Math.max(y, buttonTop - KeiAppearance.lineHeight() - 2);
             String warning = I18n.get("kei.confirm.operator_warning");
-            KeiAppearance.draw(graphics, minecraft.font, truncate(minecraft, warning, textW), x, warnY, COLOR_WARNING, true);
+            KeiAppearance.draw(graphics, minecraft.font, truncate(minecraft, warning, textW), x, warnY,
+                    KeiTheme.danger(), true);
         }
 
         int mouseX = event.getMouseX();
         int mouseY = event.getMouseY();
-        drawButton(graphics, minecraft, layout.allowOnce(), I18n.get("kei.button.allow_once"), mouseX, mouseY, accent);
+        drawButton(graphics, minecraft, layout.allowOnce(), I18n.get("kei.button.allow_once"),
+                mouseX, mouseY, KeiButton.Variant.PRIMARY);
         if (layout.showAllowSession()) {
-            drawButton(graphics, minecraft, layout.allowSession(), I18n.get("kei.button.allow_session"), mouseX, mouseY, accent);
+            drawButton(graphics, minecraft, layout.allowSession(), I18n.get("kei.button.allow_session"),
+                    mouseX, mouseY, KeiButton.Variant.SECONDARY);
         }
-        drawButton(graphics, minecraft, layout.deny(), I18n.get("kei.button.deny"), mouseX, mouseY, accent);
+        drawButton(graphics, minecraft, layout.deny(), I18n.get("kei.button.deny"),
+                mouseX, mouseY, KeiButton.Variant.GHOST);
     }
 
     private static String truncate(Minecraft minecraft, String text, int width) {
@@ -111,22 +110,13 @@ public final class KeiConfirmationOverlay {
     }
 
     private static void drawButton(GuiGraphics graphics, Minecraft minecraft, ConfirmationOverlayLayout.Rect rect,
-                                   String label, int mouseX, int mouseY, int accent) {
+                                   String label, int mouseX, int mouseY, KeiButton.Variant variant) {
         if (rect.w() <= 0 || rect.h() <= 0) {
             return;
         }
         boolean hovered = rect.contains(mouseX, mouseY);
-        graphics.fill(rect.x(), rect.y(), rect.x() + rect.w(), rect.y() + rect.h(),
-                hovered ? 0xFF3E2831 : COLOR_PATH_BG);
-        int border = hovered ? accent : 0xFF4A2E38;
-        graphics.fill(rect.x(), rect.y(), rect.x() + rect.w(), rect.y() + 1, border);
-        graphics.fill(rect.x(), rect.y() + rect.h() - 1, rect.x() + rect.w(), rect.y() + rect.h(), border);
-        graphics.fill(rect.x(), rect.y(), rect.x() + 1, rect.y() + rect.h(), border);
-        graphics.fill(rect.x() + rect.w() - 1, rect.y(), rect.x() + rect.w(), rect.y() + rect.h(), border);
-        String text = truncate(minecraft, label, Math.max(1, rect.w() - 4));
-        int tw = KeiAppearance.textWidth(minecraft.font, text);
-        KeiAppearance.draw(graphics, minecraft.font, text, rect.x() + Math.max(1, (rect.w() - tw) / 2),
-                rect.y() + Math.max(1, (rect.h() - KeiAppearance.lineHeight()) / 2), COLOR_TEXT, true);
+        KeiButton.draw(graphics, minecraft.font, rect.x(), rect.y(), rect.w(), rect.h(),
+                KeiAppearance.literal(label), variant, false, hovered, false, true, false);
     }
 
     public static boolean handleMousePressed(double mouseX, double mouseY, int button) {

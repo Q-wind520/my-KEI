@@ -1,6 +1,6 @@
 # 交接：下一次实现会话从这里开始
 
-> 更新时间：2026-12-23。当前阶段：**实现中**。项目已有可构建、可运行的 Forge 1.20.1 客户端模组：M0–M2 核心、全能三阶段（Plan 1/2/3）与实测后 play 能力补齐已实现，**210 个 JUnit 测试全部通过**。M5 脚本沙箱尚未开始，M6 仅完成发布基础；标签 `v2.0.ef08419` 已推送到远端并触发 release workflow（发布结果以 GitHub Actions 为准）。
+> 更新时间：2026-12-23。当前阶段：**实现中**。项目已有可构建、可运行的 Forge 1.20.1 客户端模组：M0–M2 核心、全能三阶段（Plan 1/2/3）与实测后 play 能力补齐已实现，**213 个 JUnit 测试全部通过**。M5 脚本沙箱尚未开始，M6 仅完成发布基础；标签 `v2.0.ef08419` 已推送到远端并触发 release workflow（发布结果以 GitHub Actions 为准）。
 >
 > 2026-12-23 之前的详细实现/实机验证日志已归档到 [`docs/archive/HANDOFF-2026-12-23.md`](archive/HANDOFF-2026-12-23.md) 与 [`docs/archive/ROADMAP-2026-12-23.md`](archive/ROADMAP-2026-12-23.md)；归档索引见 [`docs/archive/README.md`](archive/README.md)。
 
@@ -14,7 +14,7 @@
 | 默认 LLM | DeepSeek（`https://api.deepseek.com`，`deepseek-flash`），兼容任意 OpenAI 格式端点（非流式） |
 | 本地模组版本 | `gradle.properties` 中 `mod_version=1.0.0`；发布标签格式 `v<major>.<minor>.<fingerprint>[-pre/-rc...]` |
 | 最新标签 | `v2.0.ef08419`（指向 `main` 的 `ef08419`；release workflow 会按标签版本构建并创建 GitHub Release） |
-| 测试 | 210 个 JUnit 测试通过（`JAVA_HOME=/usr/lib/jvm/zulu-17.0.20.1-jdk ./gradlew --no-daemon test`） |
+| 测试 | 213 个 JUnit 测试通过（`JAVA_HOME=/usr/lib/jvm/zulu-17.0.20.1-jdk ./gradlew --no-daemon test`） |
 | 已注册工具 | 47 个（见下） |
 | 权限 | `observe` / `play` / `operator`；具体确认策略见下 |
 | 当前阶段 | M0–M2 核心 + M3/M4 核心已完成；M5 未开始；M6 部分完成；待人工复测新 play 工具与 Monifactory 兼容性冒烟 |
@@ -74,7 +74,7 @@ export JAVA_HOME=/usr/lib/jvm/zulu-17.0.20.1-jdk   # shell 默认 Java 25 不兼
 ## 本机环境与注意事项
 
 - 项目目录：`/home/qwind/Projects/my-KEI`，分支 `main`，远端 `origin` = `https://github.com/Q-wind520/my-KEI.git`；当前工作区有未提交的测试精简与文档整理改动，提交前先 `git status`。
-- 纯净测试实例：`/home/qwind/.minecraft/versions/my-KEI-Test`（Forge 47.4.28；已装 Create/Farmer's Delight/Mekanism/Waystones/Balm 用于模组物品教学验证；`my-KEI-Test` 的当前配置为 `apiProvider=deepseek`、`defaultPermission=play`、`confirmWrites=true`、`maxToolRounds=32`、`webSearchMaxResults=5`、`themeColor=#FDA1A0`、`fontId=default`、`fontSize=100`；配置文件中的 API Key 为用户私有，**绝不要复制到仓库/日志/对话**）。
+- 纯净测试实例：`/home/qwind/.minecraft/versions/my-KEI-Test`（Forge 47.4.28；已装 Create/Farmer's Delight/Mekanism/Waystones/Balm 用于模组物品教学验证；`my-KEI-Test` 的当前配置为 `apiProvider=deepseek`、`defaultPermission=play`、`confirmWrites=true`、`maxToolRounds=32`、`webSearchMaxResults=5`、`themeColor=#FDA1A0`、`fontId=default`、`fontSize=100`、`uiOpacity=100`（新配置默认值）；配置文件中的 API Key 为用户私有，**绝不要复制到仓库/日志/对话**）。
 - 测试存档 `New World` 在人工测试中被修改过（部分泥土房、513 个钻石从箱子移入玩家背包、玩家位置变动），**不要未经询问重置**。
 - 目标整合包实例：`/home/qwind/.minecraft/versions/Monifactory`（1.20.1 Forge 47.4.28，221 模组，含 FTB Quests/EMI/GTCEu/KubeJS；兼容性冒烟使用独立副本 `/tmp/opencode/Monifactory-KEI-Test`，不要污染原实例；如文件已清理需重建副本）。
 - HMCL：`/home/qwind/Applications/HMCL-3.16.4.sh`；`my-KEI-Test` 通过 `versions/my-KEI-Test/.hmcl/config/instance-game-settings.json` 覆盖 `runningDirectory` 实现版本隔离。
