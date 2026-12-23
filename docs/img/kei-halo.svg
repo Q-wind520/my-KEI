@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="350" height="350" viewBox="0 0 350 350" role="img" aria-label="KEI halo">
+  <defs>
+    <linearGradient id="keiPink" gradientUnits="userSpaceOnUse" x1="0" y1="45" x2="0" y2="305">
+      <stop offset="0" stop-color="#F59DC1"/>
+      <stop offset="0.55" stop-color="#F7AECB"/>
+      <stop offset="1" stop-color="#F9C0DA"/>
+    </linearGradient>
+    <filter id="keiGlowWide" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+    <filter id="keiGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+  </defs>
+
+  <!-- wide soft glow -->
+  <g filter="url(#keiGlowWide)" opacity="0.16" fill="none" stroke="url(#keiPink)">
+    <rect x="48.25" y="64.25" width="49.5" height="18.5" stroke-width="8.5"/>
+    <rect x="43.25" y="99.5" width="119" height="149" stroke-width="13"/>
+    <rect x="131.5" y="56.5" width="172" height="172" stroke-width="15"/>
+    <rect x="172" y="48.5" width="47" height="35.5" fill="url(#keiPink)" stroke="none"/>
+    <rect x="183.5" y="203.5" width="82" height="94" stroke-width="13"/>
+  </g>
+
+  <!-- tight glow -->
+  <g filter="url(#keiGlow)" opacity="0.41" fill="none" stroke="url(#keiPink)">
+    <rect x="48.25" y="64.25" width="49.5" height="18.5" stroke-width="8.5"/>
+    <rect x="43.25" y="99.5" width="119" height="149" stroke-width="13"/>
+    <rect x="131.5" y="56.5" width="172" height="172" stroke-width="15"/>
+    <rect x="172" y="48.5" width="47" height="35.5" fill="url(#keiPink)" stroke="none"/>
+    <rect x="183.5" y="203.5" width="82" height="94" stroke-width="13"/>
+  </g>
+
+  <!-- crisp core -->
+  <g fill="none" stroke="url(#keiPink)">
+    <rect x="48.25" y="64.25" width="49.5" height="18.5" stroke-width="8.5"/>
+    <rect x="43.25" y="99.5" width="119" height="149" stroke-width="13"/>
+    <rect x="131.5" y="56.5" width="172" height="172" stroke-width="15"/>
+    <rect x="172" y="48.5" width="47" height="35.5" fill="url(#keiPink)" stroke="none"/>
+    <rect x="183.5" y="203.5" width="82" height="94" stroke-width="13"/>
+  </g>
+</svg>
