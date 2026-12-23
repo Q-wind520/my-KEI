@@ -13,7 +13,7 @@ import top.qwind.mykei.config.KeiColors;
 import top.qwind.mykei.config.KeiConfig;
 
 public final class KeiAppearance {
-    public static final int DEFAULT_ACCENT = 0xFFFDA1A0;
+    public static final int DEFAULT_ACCENT = KeiTheme.DEFAULT_ACCENT;
     private static final ResourceLocation FONT_DEFAULT = new ResourceLocation("minecraft", "default");
     private static final ResourceLocation FONT_SANS = new ResourceLocation("mykei", "ui_sans");
 
@@ -21,23 +21,19 @@ public final class KeiAppearance {
     }
 
     public static int accent() {
-        try {
-            return KeiColors.parseHex(KeiConfig.themeColor(), DEFAULT_ACCENT);
-        } catch (RuntimeException e) {
-            return DEFAULT_ACCENT;
-        }
+        return KeiTheme.accent();
     }
 
     public static int brightAccent() {
-        return KeiColors.mix(accent(), 0xFFFFFFFF, 0.28);
+        return KeiTheme.accentBright();
     }
 
     public static int softAccent() {
-        return KeiColors.mix(accent(), 0xFFFFFFFF, 0.62);
+        return KeiTheme.accentSoft();
     }
 
     public static int selectedBg() {
-        return KeiColors.mix(accent(), 0xFF1B1318, 0.22);
+        return KeiTheme.selectedBg();
     }
 
     public static ResourceLocation fontId() {

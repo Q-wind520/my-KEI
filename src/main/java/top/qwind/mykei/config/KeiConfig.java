@@ -14,6 +14,7 @@ public final class KeiConfig {
     public static final String DEFAULT_THEME_COLOR = "#FDA1A0";
     public static final String DEFAULT_FONT_ID = "default";
     public static final int DEFAULT_FONT_SIZE = 100;
+    public static final int DEFAULT_UI_OPACITY = 100;
 
     public static final ForgeConfigSpec SPEC;
 
@@ -31,6 +32,7 @@ public final class KeiConfig {
     private static final ForgeConfigSpec.ConfigValue<String> THEME_COLOR;
     private static final ForgeConfigSpec.ConfigValue<String> FONT_ID;
     private static final ForgeConfigSpec.IntValue FONT_SIZE;
+    private static final ForgeConfigSpec.IntValue UI_OPACITY;
 
     private static volatile ModConfig activeConfig;
 
@@ -82,6 +84,9 @@ public final class KeiConfig {
         FONT_SIZE = builder
                 .comment("KEI OS text scale percentage (80-140)")
                 .defineInRange("fontSize", DEFAULT_FONT_SIZE, 80, 140);
+        UI_OPACITY = builder
+                .comment("KEI OS surface opacity percentage (40-100); text and borders stay opaque")
+                .defineInRange("uiOpacity", DEFAULT_UI_OPACITY, 40, 100);
         SPEC = builder.build();
     }
 
@@ -172,6 +177,10 @@ public final class KeiConfig {
         return Math.max(80, Math.min(140, FONT_SIZE.get()));
     }
 
+    public static int uiOpacity() {
+        return Math.max(40, Math.min(100, UI_OPACITY.get()));
+    }
+
     public static void updateApi(String provider, String apiUrl, String apiKey, String model) {
         String normalizedProvider = "openai".equals(provider) ? "openai" : "deepseek";
         String url = normalizedProvider.equals("deepseek") ? DEFAULT_API_URL
@@ -212,6 +221,11 @@ public final class KeiConfig {
         int clamped = Math.max(80, Math.min(140, fontSize));
         FONT_ID.set(normalizedFont);
         FONT_SIZE.set(clamped);
+        save();
+    }
+
+    public static void updateUiOpacity(int opacity) {
+        UI_OPACITY.set(Math.max(40, Math.min(100, opacity)));
         save();
     }
 }
