@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/img/kei-halo.png" width="128" alt="KEI halo">
+</p>
+
 # my-KEI
 
 > 当前状态：实现中
