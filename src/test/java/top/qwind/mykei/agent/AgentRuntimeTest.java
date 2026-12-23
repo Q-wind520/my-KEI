@@ -225,6 +225,33 @@ class AgentRuntimeTest {
     }
 
     @Test
+    void maxToolRoundsZeroMeansUnlimited(@TempDir Path dir) {
+        FakeModel model = new FakeModel()
+                .then(new ModelResponse(null, List.of(new ToolCall("c1", "echo", "{}"))))
+                .then(new ModelResponse(null, List.of(new ToolCall("c2", "echo", "{}"))))
+                .then(new ModelResponse(null, List.of(new ToolCall("c3", "echo", "{}"))))
+                .then(new ModelResponse(null, List.of(new ToolCall("c4", "echo", "{}"))))
+                .then(new ModelResponse("done", List.of()));
+        ToolRegistry registry = registry(dir, tool("echo", PermissionLevel.OBSERVE,
+                args -> ToolResult.ok(new JsonPrimitive("ok"))));
+        AgentRuntime runtime = new AgentRuntime(model, registry, 0, "sys");
+        AgentTurnResult result = runtime.run(List.of(), "q", PermissionLevel.OBSERVE,
+                new AtomicBoolean(false), null);
+        assertNull(result.error());
+        assertEquals("done", result.content());
+        assertEquals(4, result.toolCalls().size());
+        assertEquals(5, model.requests.size());
+    }
+
+    @Test
+    void promptOverridesStaleLimitAndCapabilityClaims() {
+        String prompt = KeiPrompt.systemPrompt();
+        assertTrue(prompt.contains("no fixed tool-call round limit"));
+        assertTrue(prompt.contains("Ignore outdated claims"));
+        assertTrue(prompt.contains("earlier conversation messages"));
+    }
+
+    @Test
     void preCancelledRunDoesNotCallModel(@TempDir Path dir) {
         FakeModel model = new FakeModel().then(new ModelResponse("never", List.of()));
         AgentRuntime runtime = new AgentRuntime(model, registry(dir), 3, "sys");

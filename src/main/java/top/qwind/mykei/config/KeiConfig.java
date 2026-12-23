@@ -59,8 +59,8 @@ public final class KeiConfig {
                 .comment("Confirm every mutating tool call")
                 .define("confirmWrites", true);
         MAX_TOOL_ROUNDS = builder
-                .comment("Maximum tool-calling rounds per question")
-                .defineInRange("maxToolRounds", 64, 1, 256);
+                .comment("Optional safety cap on tool-calling rounds per question; 0 = unlimited (default)")
+                .defineInRange("maxToolRounds", 0, 0, 10000);
         REQUEST_TIMEOUT_SECONDS = builder
                 .comment("LLM request timeout in seconds")
                 .defineInRange("requestTimeoutSeconds", 60, 5, 300);

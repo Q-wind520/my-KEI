@@ -21,7 +21,7 @@ public final class AgentRuntime {
     public AgentRuntime(ChatModel model, ToolRegistry registry, int maxToolRounds, String systemPrompt) {
         this.model = model;
         this.registry = registry;
-        this.maxToolRounds = Math.max(1, maxToolRounds);
+        this.maxToolRounds = Math.max(0, maxToolRounds);
         this.systemPrompt = systemPrompt == null ? "" : systemPrompt;
     }
 
@@ -90,7 +90,7 @@ public final class AgentRuntime {
                     return AgentTurnResult.successWithMetrics(content, trace, elapsedMs(turnStart), firstResponseMs,
                             modelCalls, totalUsage, totalModelNs / 1_000_000L);
                 }
-                if (toolRounds >= maxToolRounds) {
+                if (maxToolRounds > 0 && toolRounds >= maxToolRounds) {
                     return failureMetrics("已达到最大工具调用轮数（" + maxToolRounds + "），已停止继续调用工具。", trace,
                             turnStart, firstResponseMs, modelCalls, totalUsage, totalModelNs);
                 }

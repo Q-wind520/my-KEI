@@ -233,10 +233,12 @@ public final class ServerContainerActions implements ContainerActions {
                     entries.add(entry(i, slot, add, part));
                 }
             }
-            if (totalMoved > 0) {
-                container.markChanged();
-                player.inventoryMenu.broadcastChanges();
+            if (totalMoved <= 0) {
+                throw new IllegalStateException(
+                        "No items were moved: container is empty, player inventory is full, or container refuses them");
             }
+            container.markChanged();
+            player.inventoryMenu.broadcastChanges();
             JsonObject out = new JsonObject();
             out.add("pos", posJson(pos));
             out.addProperty("moved", totalMoved);
@@ -309,10 +311,12 @@ public final class ServerContainerActions implements ContainerActions {
                             moving.isEmpty() ? ItemStack.EMPTY : moving);
                 }
             }
-            if (totalMoved > 0) {
-                container.markChanged();
-                player.inventoryMenu.broadcastChanges();
+            if (totalMoved <= 0) {
+                throw new IllegalStateException(
+                        "No items were moved: container is full, missing the requested item, or refuses it");
             }
+            container.markChanged();
+            player.inventoryMenu.broadcastChanges();
             JsonObject out = new JsonObject();
             out.add("pos", posJson(pos));
             out.addProperty("moved", totalMoved);

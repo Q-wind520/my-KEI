@@ -116,7 +116,7 @@ Tool Registry (schema, permission, side, mutating flag, audit, truncation)
 - 循环：用户消息 → LLM（带 tools schema）→ 执行 tool calls（可能需要权限确认）→ 回传 tool results → 直到最终回答或达到预算上限。
 - 预算与保护：最大工具轮数、单次/会话 token 估算、工具结果截断、超时、取消令牌（`/kei stop`、UI 停止、接管被打断）。
 - 上下文策略：system prompt + 最近对话 + 必要摘要 + 按需工具结果；**不**一次性注入全部物品/任务/日志。
-- 配置：`config/mykei-client.toml`（`apiProvider`、`apiUrl`、`apiKey`、`model`、`defaultPermission`、`confirmWrites`、`maxToolRounds=64`（范围 1–256）、`requestTimeoutSeconds`、`maxToolResultChars`、`webSearchUrl`、`webSearchMaxResults`、`themeColor`、`fontId`、`fontSize`、`uiOpacity`）；API Key 明文但仅存本地，日志/工具输出/错误信息统一脱敏。
+- 配置：`config/mykei-client.toml`（`apiProvider`、`apiUrl`、`apiKey`、`model`、`defaultPermission`、`confirmWrites`、`maxToolRounds=0`（0=不限制工具调用轮数，默认；可设 1–10000 作为可选安全上限）、`requestTimeoutSeconds`、`maxToolResultChars`、`webSearchUrl`、`webSearchMaxResults`、`themeColor`、`fontId`、`fontSize`、`uiOpacity`）；API Key 明文但仅存本地，日志/工具输出/错误信息统一脱敏。
 - 会话与对话存储（append-only）：支持多个会话（新建/切换/删除；重命名后续实现）；每个会话为 `mykei/chats/<id>.jsonl`，首行是 session 头，之后每条消息作为独立事件追加到文件末尾，**已写入的前缀永不改写**；删除会话只由用户显式操作。切换会话时按 append-only 顺序重放全部 user/assistant 历史构建模型上下文，不截断、不丢旧消息；不进入 git。
 
 ### 5.3 Tool Registry
@@ -322,4 +322,5 @@ Java 包名已确认为 `top.qwind.mykei`；当前没有 `script/` 与 `integrat
 | 长程任务与表格/全部接受（2026-12-23） | `maxToolRounds` 默认 64（范围 1–256）；Markdown 增加 GFM 管道表格渲染（块级边界终止、反斜杠转义、窄宽动态内边距、消息渲染缓存）；确认卡新增 `ALLOW_ALL`「全部接受」按钮（全权限、本会话后续免确认，顶栏提示可撤销，审计记录 approval 来源）；修复确认卡多行操作警告重叠、滑条步进吸附、主界面窄宽度输入框/按钮重叠；右侧栏改为 `1/2/3` 互斥 tab 按钮轨（再次点击当前 tab 收起，各数据项独立小卡片，上下文进度条/模型上限，缓存命中率无进度条，现实时间卡片，溢出可滚动）；232 单测通过 |
 | 任务书进度（2026-12-23） | 新增可选 `QuestProgressProvider`/`QuestProgressRegistry` 抽象与 FTB Quests 进度 provider（反射读取客户端同步 TeamData：完成/进行中/未开始、百分比、时间、未领取奖励；不依赖打开任务书页面，不增加编译依赖）；`quests.search/chapters/chapter` 附加实时进度，新增 `quests.progress`（汇总/筛选/分页/当前查看任务），其他任务书模组后续只需加 provider，未适配时降级定义/截图；234 单测通过 |
 | 复制/直连合成/扩展存储（2026-12-23） | 围栏代码块卡片 + 剪贴板复制按钮（`CodeBlockLayout`）；新增 `inventory.craft`（真实配方模拟、3×3 自动使用 4 格内工作台、批量原子写入、工具返还物）；provider 化玩家存储（Curios/精妙背包/ToolBelt/通用物品 `IItemHandler`）与 `storage.list/read/take/put/take_all/put_all`；`container.*` 支持方块 `IItemHandler`；`player.inventory` 合并 `curios`/`storages`；250 单测通过 |
-| 当前阶段 | M0–M2 核心 + 全能三阶段 + 实测后 play 能力补齐 + 暗色终端 UI 控件统一 + 长程任务/表格/全部接受/可收起右侧栏/任务书进度 provider + 代码块复制/直连合成/扩展存储 provider 已实现并通过 250 个单测；标签 `v2.0.ef08419` 已推送；后续待人工复测、Monifactory 兼容性冒烟与发布状态确认 |
+| 长任务体验修正（2026-12-23） | `maxToolRounds` 默认改为 0（不限制工具调用轮数；正数保留为可选安全上限，范围 0–10000）；系统提示词明确忽略历史消息里旧的 8/64 轮上限说法与过时能力描述；`recipes.lookup` 每个原料槽最多列 4 个候选并附带 `ingredientAlternativeCounts`，避免长工具 tag 截断导致原料数量误读；`container/storage.take_all/put_all` 在 `moved=0` 时返回明确错误而不是成功空结果；253 单测通过 |
+| 当前阶段 | M0–M2 核心 + 全能三阶段 + 实测后 play 能力补齐 + 暗色终端 UI 控件统一 + 长程任务/表格/全部接受/可收起右侧栏/任务书进度 provider + 代码块复制/直连合成/扩展存储 provider/无固定工具轮数上限已实现并通过 253 个单测；标签 `v2.0.ef08419` 已推送；后续待人工复测、Monifactory 兼容性冒烟与发布状态确认 |

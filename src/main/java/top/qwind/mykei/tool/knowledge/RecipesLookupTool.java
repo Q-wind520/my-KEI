@@ -22,7 +22,9 @@ public final class RecipesLookupTool implements KeiTool {
 
     @Override
     public String description() {
-        return "Find recipes that produce an item (how to craft/obtain it). Query by item name or ID.";
+        return "Find recipes that produce an item (how to craft/obtain it). Query by item name or ID. "
+                + "Each ingredients slot lists up to 4 example alternatives and ingredientAlternativeCounts "
+                + "reports how many items are accepted for that slot; ingredientsNote explains when capped.";
     }
 
     @Override

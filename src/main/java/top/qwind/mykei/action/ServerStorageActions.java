@@ -301,10 +301,12 @@ public final class ServerStorageActions implements StorageActions {
                     entries.add(entry(slot, playerSlot, add, template));
                 }
             }
-            if (totalMoved > 0) {
-                handle.markChanged();
-                player.inventoryMenu.broadcastChanges();
+            if (totalMoved <= 0) {
+                throw new IllegalStateException(
+                        "No items were moved: storage is empty, player inventory is full, or storage refuses them");
             }
+            handle.markChanged();
+            player.inventoryMenu.broadcastChanges();
             JsonObject out = new JsonObject();
             out.addProperty("storage", handle.id());
             out.addProperty("moved", totalMoved);
@@ -386,10 +388,12 @@ public final class ServerStorageActions implements StorageActions {
                             moving.isEmpty() ? ItemStack.EMPTY : moving);
                 }
             }
-            if (totalMoved > 0) {
-                handle.markChanged();
-                player.inventoryMenu.broadcastChanges();
+            if (totalMoved <= 0) {
+                throw new IllegalStateException(
+                        "No items were moved: storage is full, missing the requested item, or refuses it");
             }
+            handle.markChanged();
+            player.inventoryMenu.broadcastChanges();
             JsonObject out = new JsonObject();
             out.addProperty("storage", handle.id());
             out.addProperty("moved", totalMoved);

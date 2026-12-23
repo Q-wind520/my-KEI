@@ -101,5 +101,29 @@ class RecipeIndexTest {
         assertEquals(1, json.getAsJsonArray("ingredients").size());
         assertEquals("minecraft:raw_iron", json.getAsJsonArray("ingredients").get(0).getAsJsonArray().get(0)
                 .getAsJsonObject().get("id").getAsString());
+        assertEquals(1, json.getAsJsonArray("ingredientAlternativeCounts").get(0).getAsInt());
+    }
+
+    @Test
+    void recipeJsonCapsLongAlternativeListsButReportsFullCounts() {
+        java.util.ArrayList<RecipeIngredient> many = new java.util.ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            many.add(new RecipeIngredient("example:tool_" + i, "Tool " + i, 1));
+        }
+        RecipeEntry entry = entry("example:big", "crafting", "example:output", "Output", 1,
+                List.of(slot("gtceu:steel_plate", "Steel Plate"),
+                        slot("gtceu:steel_plate", "Steel Plate"), many));
+        JsonObject json = entry.toJson();
+        var ingredients = json.getAsJsonArray("ingredients");
+        assertEquals(3, ingredients.size());
+        assertEquals(1, ingredients.get(0).getAsJsonArray().size());
+        assertEquals(4, ingredients.get(2).getAsJsonArray().size());
+        assertEquals("example:tool_0",
+                ingredients.get(2).getAsJsonArray().get(0).getAsJsonObject().get("id").getAsString());
+        var counts = json.getAsJsonArray("ingredientAlternativeCounts");
+        assertEquals(1, counts.get(0).getAsInt());
+        assertEquals(12, counts.get(2).getAsInt());
+        assertTrue(json.has("ingredientsNote"));
+        assertTrue(json.toString().length() < 1200);
     }
 }

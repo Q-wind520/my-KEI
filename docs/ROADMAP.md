@@ -1,6 +1,6 @@
 # my-KEI 路线图
 
-> 更新时间：2026-12-23。当前阶段：**实现中**。M0–M2 核心、全能三阶段（Plan 1/2/3）及实测后 play 能力补齐已完成，**250 个 JUnit 测试通过**；M3/M4 核心已实现但仍有剩余项，M5 未开始，M6 仅完成打包/发布基础（标签 `v2.0.ef08419` 已推送并触发 release workflow，发布结果以 GitHub Actions 为准）。
+> 更新时间：2026-12-23。当前阶段：**实现中**。M0–M2 核心、全能三阶段（Plan 1/2/3）及实测后 play 能力补齐已完成，**253 个 JUnit 测试通过**；M3/M4 核心已实现但仍有剩余项，M5 未开始，M6 仅完成打包/发布基础（标签 `v2.0.ef08419` 已推送并触发 release workflow，发布结果以 GitHub Actions 为准）。
 >
 > 历史里程碑日志与详细实机验证记录已归档到 [`docs/archive/ROADMAP-2026-12-23.md`](archive/ROADMAP-2026-12-23.md)；当前交接见 [`docs/HANDOFF.md`](HANDOFF.md)，现行设计见 [`docs/DESIGN.md`](DESIGN.md)。
 
